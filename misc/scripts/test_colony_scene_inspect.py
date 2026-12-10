@@ -130,10 +130,45 @@ def main():
         assert derived_report["base_scene"] == "res://child.tscn"
         assert derived_report["runtime_proof"] is False
         print("PASS inherited scene", flush=True)
+
+        # Cache-poison regression: preload the old scene in an autoload, then
+        # rewrite the saved source before the inspector loads it. The report
+        # must describe the fresh file rather than ResourceLoader's stale cache.
+        cached = project / "cached.tscn"
+        cached.write_text(
+            '[gd_scene format=3]\n[node name="OldRoot" type="Node"]\n',
+            encoding="utf-8",
+        )
+        (project / "cache_poison.gd").write_text(
+            'extends Node\n'
+            'const OLD = preload("res://cached.tscn")\n'
+            'func _init():\n'
+            '\tvar f=FileAccess.open("res://cached.tscn",FileAccess.WRITE)\n'
+            '\tf.store_string("[gd_scene format=3]\\n[node name=\\\"FreshRoot\\\" type=\\\"Node3D\\\"]\\n[node name=\\\"FreshChild\\\" type=\\\"Camera3D\\\" parent=\\\".\\\"]\\n")\n'
+            '\tf.close()\n',
+            encoding="utf-8",
+        )
+        project_file = project / "project.godot"
+        project_file.write_text(
+            project_file.read_text(encoding="utf-8")
+            + '\n[autoload]\nCachePoison="*res://cache_poison.gd"\n',
+            encoding="utf-8",
+        )
+        cache_output = root / "cache.json"
+        run("res://cached.tscn", cache_output, 0)
+        cache_report = read_report(cache_output)
+        assert cache_report["node_count"] == 2
+        assert cache_report["nodes"][0]["path"] == "FreshRoot"
+        assert cache_report["nodes"][0]["type"] == "Node3D"
+        assert cache_report["nodes"][1]["path"] == "FreshRoot/FreshChild"
+        assert cache_report["nodes"][1]["type"] == "Camera3D"
+        assert cache_report["scene_file_sha256"] == hashlib.sha256(cached.read_bytes()).hexdigest()
+        print("PASS cache bypass", flush=True)
+
         print(json.dumps({"engine": report["engine"],
                           "inspector_sha256": hashlib.sha256(script.read_bytes()).hexdigest(),
                           "rich_report_sha256": hashlib.sha256(output.read_bytes()).hexdigest()}))
-    print("7/7 native scene inspection cases passed", flush=True)
+    print("8/8 native scene inspection cases passed", flush=True)
 
 
 if __name__ == "__main__":
