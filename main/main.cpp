@@ -35,6 +35,7 @@
 #include "core/core_globals.h"
 #include "core/crypto/crypto.h"
 #include "core/debugger/engine_debugger.h"
+#include "core/error/error_macros.h"
 #include "core/extension/extension_api_dump.h"
 #include "core/extension/gdextension_interface_dump.gen.h"
 #include "core/extension/gdextension_interface_header_generator.h"
@@ -42,10 +43,12 @@
 #include "core/input/input.h"
 #include "core/input/input_map.h"
 #include "core/io/dir_access.h"
+#include "core/io/file_access.h"
 #include "core/io/file_access_pack.h"
 #include "core/io/file_access_zip.h"
 #include "core/io/image.h"
 #include "core/io/image_loader.h"
+#include "core/io/json.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/class_db.h"
@@ -354,6 +357,227 @@ static Vector<String> get_files_with_extension(const String &p_root, const Strin
 	return paths;
 }
 #endif
+
+// Colony headless verification (--verify-json).
+// Runs a project-wide verification pass (every GDScript is parse-checked,
+// every scene is load-checked), captures the engine error inventory via the
+// error-handler list, and writes a machine-readable JSON report so the
+// colony's verification fabric can consume engine results without scraping
+// console text. The pass runs before any game code (autoloads, main scene,
+// main loop) and the process exits immediately afterwards: exit 0 when every
+// check passes, exit 1 otherwise. Scenes are load-checked only, never
+// instantiated, so no game code runs during verification.
+
+struct VerifyJSONError {
+	String type;
+	String function;
+	String file;
+	int line = 0;
+	String message;
+};
+
+static Vector<VerifyJSONError> _verify_json_errors;
+static ErrorHandlerList _verify_json_error_handler;
+
+static void _verify_json_error_handler_func(void *p_userdata, const char *p_function, const char *p_file, int p_line, const char *p_error, const char *p_message, bool p_editor_notify, ErrorHandlerType p_type) {
+	VerifyJSONError err;
+	switch (p_type) {
+		case ERR_HANDLER_WARNING:
+			err.type = "warning";
+			break;
+		case ERR_HANDLER_SCRIPT:
+			err.type = "script";
+			break;
+		case ERR_HANDLER_SHADER:
+			err.type = "shader";
+			break;
+		default:
+			err.type = "error";
+			break;
+	}
+	err.function = p_function;
+	err.file = p_file;
+	err.line = p_line;
+	err.message = p_error;
+	if (p_message != nullptr && p_message[0] != '\0') {
+		err.message += ": " + String(p_message);
+	}
+	_verify_json_errors.push_back(err);
+}
+
+static void _verify_json_collect_files(const String &p_root, const Vector<String> &p_extensions, Vector<String> &r_paths) {
+	Ref<DirAccess> dir = DirAccess::open(p_root);
+	if (dir.is_null()) {
+		return;
+	}
+	dir->list_dir_begin();
+	String fn = dir->get_next();
+	while (!fn.is_empty()) {
+		if (!dir->current_is_hidden() && !fn.begins_with(".")) {
+			if (dir->current_is_dir()) {
+				_verify_json_collect_files(p_root.path_join(fn), p_extensions, r_paths);
+			} else if (p_extensions.has(fn.get_extension())) {
+				r_paths.push_back(p_root.path_join(fn));
+			}
+		}
+		fn = dir->get_next();
+	}
+	dir->list_dir_end();
+}
+
+static Dictionary _verify_json_error_dict(const VerifyJSONError &p_err) {
+	Dictionary d;
+	d["type"] = p_err.type;
+	d["function"] = p_err.function;
+	d["file"] = p_err.file;
+	d["line"] = p_err.line;
+	d["message"] = p_err.message;
+	return d;
+}
+
+static Array _verify_json_error_slice(int p_from, int p_to) {
+	Array arr;
+	for (int i = p_from; i < p_to && i < _verify_json_errors.size(); i++) {
+		arr.push_back(_verify_json_error_dict(_verify_json_errors[i]));
+	}
+	return arr;
+}
+
+static bool _verify_json_run(const String &p_output_path) {
+	_verify_json_errors.clear();
+	_verify_json_error_handler.errfunc = _verify_json_error_handler_func;
+	_verify_json_error_handler.userdata = nullptr;
+	add_error_handler(&_verify_json_error_handler);
+
+	Vector<String> script_paths;
+	Vector<String> script_exts;
+	script_exts.push_back("gd");
+	_verify_json_collect_files("res://", script_exts, script_paths);
+	script_paths.sort();
+
+	Vector<String> scene_paths;
+	Vector<String> scene_exts;
+	scene_exts.push_back("tscn");
+	scene_exts.push_back("scn");
+	scene_exts.push_back("escn");
+	_verify_json_collect_files("res://", scene_exts, scene_paths);
+	scene_paths.sort();
+
+	Array tests;
+	Array scripts;
+	Array scenes;
+	int scripts_passed = 0;
+	int scenes_passed = 0;
+
+	for (const String &path : script_paths) {
+		int err_from = _verify_json_errors.size();
+		Ref<Script> script_res = ResourceLoader::load(path);
+		bool passed = script_res.is_valid() && script_res->is_valid();
+		Dictionary entry;
+		entry["kind"] = "script";
+		entry["path"] = path;
+		entry["status"] = passed ? "passed" : "failed";
+		entry["errors"] = _verify_json_error_slice(err_from, _verify_json_errors.size());
+		scripts.push_back(entry);
+		tests.push_back(entry);
+		if (passed) {
+			scripts_passed++;
+		}
+	}
+
+	for (const String &path : scene_paths) {
+		int err_from = _verify_json_errors.size();
+		Ref<Resource> res = ResourceLoader::load(path);
+		bool passed = res.is_valid();
+		Dictionary entry;
+		entry["kind"] = "scene";
+		entry["path"] = path;
+		entry["status"] = passed ? "passed" : "failed";
+		entry["errors"] = _verify_json_error_slice(err_from, _verify_json_errors.size());
+		scenes.push_back(entry);
+		tests.push_back(entry);
+		if (passed) {
+			scenes_passed++;
+		}
+	}
+
+	remove_error_handler(&_verify_json_error_handler);
+
+	int error_count = 0;
+	int warning_count = 0;
+	Array errors_arr;
+	for (const VerifyJSONError &err : _verify_json_errors) {
+		if (err.type == "warning") {
+			warning_count++;
+		} else {
+			error_count++;
+		}
+		errors_arr.push_back(_verify_json_error_dict(err));
+	}
+
+	const int scripts_total = script_paths.size();
+	const int scenes_total = scene_paths.size();
+	const int tests_total = scripts_total + scenes_total;
+	const int tests_passed = scripts_passed + scenes_passed;
+	const bool success = (tests_passed == tests_total);
+
+	Dictionary summary;
+	summary["scripts_total"] = scripts_total;
+	summary["scripts_passed"] = scripts_passed;
+	summary["scripts_failed"] = scripts_total - scripts_passed;
+	summary["scenes_total"] = scenes_total;
+	summary["scenes_passed"] = scenes_passed;
+	summary["scenes_failed"] = scenes_total - scenes_passed;
+	summary["tests_total"] = tests_total;
+	summary["tests_passed"] = tests_passed;
+	summary["tests_failed"] = tests_total - tests_passed;
+	summary["errors"] = error_count;
+	summary["warnings"] = warning_count;
+	summary["success"] = success;
+
+	Dictionary engine_info;
+	engine_info["version"] = get_full_version_string();
+	engine_info["version_info"] = Engine::get_singleton()->get_version_info();
+
+	Dictionary colony_info;
+	colony_info["fork"] = "Kilo-Contributions/godot";
+	colony_info["branch"] = "colony/4.7.1/headless-verify-hooks";
+	colony_info["pin"] = "4.7.1-stable";
+	colony_info["tool"] = "godot-verify-json";
+	colony_info["format_version"] = 1;
+
+	Dictionary project_info;
+	project_info["name"] = ProjectSettings::get_singleton()->get_setting("application/config/name");
+	project_info["path"] = ProjectSettings::get_singleton()->get_resource_path();
+
+	const int64_t unix_time = Time::get_singleton()->get_unix_time_from_system();
+
+	Dictionary doc;
+	doc["tool"] = "godot-verify-json";
+	doc["format_version"] = 1;
+	doc["generated_at"] = Time::get_singleton()->get_datetime_string_from_unix_time(unix_time, true);
+	doc["unix_time"] = unix_time;
+	doc["engine"] = engine_info;
+	doc["colony"] = colony_info;
+	doc["project"] = project_info;
+	doc["summary"] = summary;
+	doc["tests"] = tests;
+	doc["scenes"] = scenes;
+	doc["scripts"] = scripts;
+	doc["errors"] = errors_arr;
+
+	Ref<FileAccess> out = FileAccess::open(p_output_path, FileAccess::WRITE);
+	if (out.is_null()) {
+		ERR_PRINT("Cannot write --verify-json report to: " + p_output_path);
+		return false;
+	}
+	out->store_string(JSON::stringify(doc, "  ") + "\n");
+	out->close();
+
+	print_line(vformat("Verify-JSON: %d/%d checks passed (%d scripts, %d scenes), %d errors, %d warnings. Report: %s", tests_passed, tests_total, scripts_total, scenes_total, error_count, warning_count, p_output_path));
+
+	return success;
+}
 
 // FIXME: Could maybe be moved to have less code in main.cpp.
 void initialize_physics() {
@@ -695,6 +919,7 @@ void Main::print_help(const char *p_binary) {
 	print_help_option("-s, --script <script>", "Run a script.\n", CLI_OPTION_AVAILABILITY_TEMPLATE_UNSAFE);
 	print_help_option("--main-loop <main_loop_name>", "Run a MainLoop specified by its global class name.\n", CLI_OPTION_AVAILABILITY_TEMPLATE_UNSAFE);
 	print_help_option("--check-only", "Only parse for errors and quit (use with --script).\n", CLI_OPTION_AVAILABILITY_TEMPLATE_UNSAFE);
+	print_help_option("--verify-json <path>", "Run a headless project verification (GDScript parse checks and scene load checks) and write a JSON report to <path>, then quit. Exit code is 0 when all checks pass, 1 otherwise.\n", CLI_OPTION_AVAILABILITY_TEMPLATE_UNSAFE);
 #endif // defined(OVERRIDE_PATH_ENABLED)
 #ifdef TOOLS_ENABLED
 	print_help_option("--import", "Starts the editor, waits for any resources to be imported, and then quits.\n", CLI_OPTION_AVAILABILITY_EDITOR);
@@ -4016,6 +4241,7 @@ int Main::start() {
 	String positional_arg;
 	String game_path;
 	String script;
+	String verify_json_path;
 	String main_loop_type;
 	bool check_only = false;
 
@@ -4113,6 +4339,8 @@ int Main::start() {
 			bool parsed_pair = true;
 			if (E->get() == "-s" || E->get() == "--script") {
 				script = E->next()->get();
+			} else if (E->get() == "--verify-json") {
+				verify_json_path = E->next()->get();
 			} else if (E->get() == "--main-loop") {
 				main_loop_type = E->next()->get();
 #ifdef TOOLS_ENABLED
@@ -4158,6 +4386,8 @@ int Main::start() {
 			if (parsed_pair) {
 				E = E->next();
 			}
+		} else if (E->get() == "--verify-json") {
+			ERR_FAIL_V_MSG(EXIT_FAILURE, "Missing output path for --verify-json, aborting.");
 		} else if (E->get().begins_with("--export-")) {
 			ERR_FAIL_V_MSG(EXIT_FAILURE, "Missing export preset name, aborting.");
 		}
@@ -4340,6 +4570,13 @@ int Main::start() {
 		} else {
 			game_path = main_scene;
 		}
+	}
+
+	if (!verify_json_path.is_empty()) {
+		// Colony headless verification: check every GDScript and scene in the
+		// project, write a JSON report, and exit without running the game.
+		// Exit code is 0 when every check passes, 1 otherwise.
+		return _verify_json_run(verify_json_path) ? EXIT_SUCCESS : EXIT_FAILURE;
 	}
 
 #ifdef TOOLS_ENABLED
