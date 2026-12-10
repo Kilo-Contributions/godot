@@ -559,6 +559,34 @@ static bool _verify_json_run(const String &p_output_path) {
 	Dictionary project_info;
 	project_info["name"] = ProjectSettings::get_singleton()->get_setting("application/config/name");
 	project_info["path"] = ProjectSettings::get_singleton()->get_resource_path();
+	project_info["main_scene"] = ProjectSettings::get_singleton()->get_setting("application/run/main_scene");
+	project_info["features"] = ProjectSettings::get_singleton()->get_setting("application/config/features");
+
+	Dictionary display_info;
+	display_info["viewport_width"] = ProjectSettings::get_singleton()->get_setting("display/window/size/viewport_width");
+	display_info["viewport_height"] = ProjectSettings::get_singleton()->get_setting("display/window/size/viewport_height");
+	display_info["stretch_mode"] = ProjectSettings::get_singleton()->get_setting("display/window/stretch/mode");
+	display_info["stretch_aspect"] = ProjectSettings::get_singleton()->get_setting("display/window/stretch/aspect");
+	project_info["display"] = display_info;
+
+	Dictionary physics_info;
+	physics_info["engine_3d"] = ProjectSettings::get_singleton()->get_setting("physics/3d/physics_engine");
+	physics_info["ticks_per_second"] = ProjectSettings::get_singleton()->get_setting("physics/common/physics_ticks_per_second");
+	physics_info["interpolation"] = ProjectSettings::get_singleton()->get_setting("physics/common/physics_interpolation");
+	physics_info["max_steps_per_frame"] = ProjectSettings::get_singleton()->get_setting("physics/common/max_physics_steps_per_frame");
+	project_info["physics"] = physics_info;
+
+	Dictionary rendering_info;
+	rendering_info["method"] = ProjectSettings::get_singleton()->get_setting("rendering/renderer/rendering_method");
+	rendering_info["method_mobile"] = ProjectSettings::get_singleton()->get_setting("rendering/renderer/rendering_method.mobile");
+	rendering_info["method_web"] = ProjectSettings::get_singleton()->get_setting("rendering/renderer/rendering_method.web");
+	rendering_info["driver_windows"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/driver.windows");
+	rendering_info["driver_linuxbsd"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/driver.linuxbsd");
+	rendering_info["msaa_3d"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/quality/msaa_3d");
+	rendering_info["debanding"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/quality/use_debanding");
+	rendering_info["roughness_limiter"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/screen_space_roughness_limiter/enabled");
+	rendering_info["occlusion_culling"] = ProjectSettings::get_singleton()->get_setting("rendering/occlusion_culling/use_occlusion_culling");
+	project_info["rendering"] = rendering_info;
 
 	const int64_t unix_time = (int64_t)Time::get_singleton()->get_unix_time_from_system();
 
