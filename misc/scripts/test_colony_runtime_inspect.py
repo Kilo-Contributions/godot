@@ -44,6 +44,14 @@ func _ready():
  var multi_node=MultiMeshInstance3D.new();multi_node.name="RuntimeMulti";var multi=MultiMesh.new();multi.transform_format=MultiMesh.TRANSFORM_3D;multi.mesh=BoxMesh.new();multi.instance_count=5;multi.visible_instance_count=3;multi_node.multimesh=multi;add_child(multi_node)
  var particles=GPUParticles3D.new();particles.name="RuntimeParticles";particles.amount=8;add_child(particles)
  var anim=AnimationPlayer.new();anim.name="RuntimeAnimation";add_child(anim)
+ var anim_tree=AnimationTree.new();anim_tree.name="RuntimeAnimationTree";add_child(anim_tree)
+ var audio=AudioStreamPlayer3D.new();audio.name="RuntimeAudio";add_child(audio)
+ var nav_link=NavigationLink3D.new();nav_link.name="RuntimeLink";add_child(nav_link)
+ var occ=OccluderInstance3D.new();occ.name="RuntimeOccluder";add_child(occ)
+ var decal=Decal.new();decal.name="RuntimeDecal";add_child(decal)
+ var probe=ReflectionProbe.new();probe.name="RuntimeProbe";add_child(probe)
+ var fog=FogVolume.new();fog.name="RuntimeFog";add_child(fog)
+ var env_node=WorldEnvironment.new();env_node.name="RuntimeEnvironment";var env=Environment.new();env.ssao_enabled=true;env_node.environment=env;add_child(env_node)
 ''',
             encoding="utf-8",
         )
@@ -95,10 +103,23 @@ func _ready():
         assert report["categories"]["cameras_3d"] == 1
         assert report["categories"]["gpu_particles_3d"] == 1
         assert report["categories"]["physics_bodies_3d"] == 1
+        assert report["categories"]["static_bodies_3d"] == 1
+        assert report["categories"]["character_bodies_3d"] == 0
+        assert report["categories"]["rigid_bodies_3d"] == 0
         assert report["categories"]["collision_objects_3d"] == 2
         assert report["categories"]["collision_shapes_3d"] == 2
         assert report["categories"]["areas_3d"] == 1
         assert report["categories"]["animation_players"] == 1
+        assert report["categories"]["animation_trees"] == 1
+        assert report["categories"]["navigation_links_3d"] == 1
+        assert report["categories"]["audio_stream_players_3d"] == 1
+        assert report["categories"]["world_environments"] == 1
+        assert report["categories"]["occluders_3d"] == 1
+        assert report["categories"]["decals_3d"] == 1
+        assert report["categories"]["reflection_probes"] == 1
+        assert report["categories"]["fog_volumes"] == 1
+        assert len(report["environment_features"]) == 1
+        assert report["environment_features"][0]["ssao"] is True
         assert report["script_instances"]["res://fixture.gd"] == 1
         assert report["rendering_method"] == "gl_compatibility"
         assert report["display_server"].lower() == "headless"
