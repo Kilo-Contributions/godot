@@ -1,15 +1,16 @@
 """Deterministic Windows compiler preflight and SCons launcher for the colony Godot fork."""
+
 from __future__ import annotations
 
 import argparse
 import importlib.util
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 SCHEMA = "colony.godot-windows-toolchain/v1"
 
@@ -39,10 +40,10 @@ def env_value(env: dict[str, str], name: str, default: str = "") -> str:
 
 
 def vswhere_candidates(env: dict[str, str] | None = None) -> list[Path]:
-    env = os.environ if env is None else env
+    current_env = dict(os.environ) if env is None else env
     roots = []
     for key in ("ProgramFiles(x86)", "PROGRAMFILES(X86)"):
-        value = env_value(env, key)
+        value = env_value(current_env, key)
         if value:
             roots.append(Path(value))
     roots.append(Path(r"C:\Program Files (x86)"))
@@ -62,23 +63,29 @@ def find_vswhere(env: dict[str, str] | None = None) -> Path | None:
 
 
 def vsdevcmd_script(devcmd: Path) -> str:
-    return (
-        f'@call "{devcmd}" -no_logo -arch=x64 -host_arch=x64\r\n'
-        '@if errorlevel 1 exit /b %errorlevel%\r\n'
-        '@set\r\n'
-    )
+    return f'@call "{devcmd}" -no_logo -arch=x64 -host_arch=x64\r\n@if errorlevel 1 exit /b %errorlevel%\r\n@set\r\n'
 
 
-def discover_msvc(base_env: dict[str, str] | None = None) -> tuple[dict[str, str], dict] | None:
+def discover_msvc(base_env: dict[str, str] | None = None) -> tuple[dict[str, str], dict[str, object]] | None:
     base_env = dict(os.environ if base_env is None else base_env)
     vswhere = find_vswhere(base_env)
     if vswhere is None:
         return None
     probe = subprocess.run(
-        [str(vswhere), "-latest", "-products", "*",
-         "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-         "-property", "installationPath"],
-        capture_output=True, text=True, timeout=20, env=base_env,
+        [
+            str(vswhere),
+            "-latest",
+            "-products",
+            "*",
+            "-requires",
+            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+            "-property",
+            "installationPath",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=20,
+        env=base_env,
     )
     install = probe.stdout.strip()
     if probe.returncode != 0 or not install:
@@ -134,7 +141,9 @@ def _mingw_compiler(prefix: str, env: dict[str, str]) -> str | None:
     return None
 
 
-def discover_mingw(base_env: dict[str, str] | None = None, prefix: str = "") -> tuple[dict[str, str], dict] | None:
+def discover_mingw(
+    base_env: dict[str, str] | None = None, prefix: str = ""
+) -> tuple[dict[str, str], dict[str, object]] | None:
     env = dict(os.environ if base_env is None else base_env)
     prefix = prefix or env_value(env, "MINGW_PREFIX")
     compiler = _mingw_compiler(prefix, env)
@@ -150,7 +159,9 @@ def discover_mingw(base_env: dict[str, str] | None = None, prefix: str = "") -> 
     }
 
 
-def select_toolchain(choice: str, base_env: dict[str, str] | None = None, mingw_prefix: str = ""):
+def select_toolchain(
+    choice: str, base_env: dict[str, str] | None = None, mingw_prefix: str = ""
+) -> tuple[dict[str, str], dict[str, object]]:
     errors = []
     if choice in ("auto", "msvc"):
         try:
@@ -183,7 +194,7 @@ def scons_command(scons_args: list[str], toolchain: str) -> list[str]:
     return [sys.executable, "-m", "SCons", *args]
 
 
-def write_receipt(path: Path | None, receipt: dict) -> None:
+def write_receipt(path: Path | None, receipt: dict[str, object]) -> None:
     if path is None:
         return
     path = path.resolve()
@@ -199,13 +210,16 @@ def main(argv=None) -> int:
     parser.add_argument("--mingw-prefix", default="")
     parser.add_argument("--probe-only", action="store_true")
     parser.add_argument("--receipt", type=Path)
-    parser.add_argument("scons_args", nargs=argparse.REMAINDER,
-                        help="SCons key=value arguments after --, e.g. target=editor dev_build=yes tests=no")
+    parser.add_argument(
+        "scons_args",
+        nargs=argparse.REMAINDER,
+        help="SCons key=value arguments after --, e.g. target=editor dev_build=yes tests=no",
+    )
     args = parser.parse_args(argv)
     if os.name != "nt":
         parser.error("this launcher is for native Windows builds")
     try:
-        env, details = select_toolchain(args.toolchain, os.environ, args.mingw_prefix)
+        env, details = select_toolchain(args.toolchain, dict(os.environ), args.mingw_prefix)
         receipt = {
             "schema": SCHEMA,
             "platform": "windows",
