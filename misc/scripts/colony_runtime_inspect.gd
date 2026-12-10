@@ -79,12 +79,26 @@ func _inspect() -> void:
 	var gpu_particles := 0
 	var cpu_particles := 0
 	var physics_bodies := 0
+	var character_bodies := 0
+	var rigid_bodies := 0
+	var static_bodies := 0
 	var collision_objects := 0
 	var collision_shapes := 0
 	var areas := 0
 	var animation_players := 0
+	var animation_trees := 0
 	var skeletons := 0
 	var navigation_regions := 0
+	var navigation_links := 0
+	var audio_players_3d := 0
+	var world_environments := 0
+	var occluders_3d := 0
+	var decals_3d := 0
+	var reflection_probes := 0
+	var fog_volumes := 0
+	var lightmap_gi_nodes := 0
+	var voxel_gi_nodes := 0
+	var environment_features: Array = []
 	var traversal_truncated := false
 	var sample_truncated := false
 
@@ -132,6 +146,12 @@ func _inspect() -> void:
 			cpu_particles += 1
 		if node is PhysicsBody3D:
 			physics_bodies += 1
+		if node is CharacterBody3D:
+			character_bodies += 1
+		if node is RigidBody3D:
+			rigid_bodies += 1
+		if node is StaticBody3D:
+			static_bodies += 1
 		if node is CollisionObject3D:
 			collision_objects += 1
 		if node is CollisionShape3D:
@@ -140,10 +160,41 @@ func _inspect() -> void:
 			areas += 1
 		if node is AnimationPlayer:
 			animation_players += 1
+		if node is AnimationTree:
+			animation_trees += 1
 		if node is Skeleton3D:
 			skeletons += 1
 		if node is NavigationRegion3D:
 			navigation_regions += 1
+		if node is NavigationLink3D:
+			navigation_links += 1
+		if node is AudioStreamPlayer3D:
+			audio_players_3d += 1
+		if node is OccluderInstance3D:
+			occluders_3d += 1
+		if node is Decal:
+			decals_3d += 1
+		if node is ReflectionProbe:
+			reflection_probes += 1
+		if node is FogVolume:
+			fog_volumes += 1
+		if node is LightmapGI:
+			lightmap_gi_nodes += 1
+		if node is VoxelGI:
+			voxel_gi_nodes += 1
+		if node is WorldEnvironment:
+			world_environments += 1
+			var environment := (node as WorldEnvironment).environment
+			if environment != null and environment_features.size() < 32:
+				environment_features.append({
+					"path": String(instance.get_path_to(node)),
+					"ssao": environment.ssao_enabled,
+					"ssil": environment.ssil_enabled,
+					"ssr": environment.ssr_enabled,
+					"sdfgi": environment.sdfgi_enabled,
+					"volumetric_fog": environment.volumetric_fog_enabled,
+					"glow": environment.glow_enabled,
+				})
 
 		var children := node.get_children(true)
 		for child in children:
@@ -180,13 +231,27 @@ func _inspect() -> void:
 			"gpu_particles_3d": gpu_particles,
 			"cpu_particles_3d": cpu_particles,
 			"physics_bodies_3d": physics_bodies,
+			"character_bodies_3d": character_bodies,
+			"rigid_bodies_3d": rigid_bodies,
+			"static_bodies_3d": static_bodies,
 			"collision_objects_3d": collision_objects,
 			"collision_shapes_3d": collision_shapes,
 			"areas_3d": areas,
 			"animation_players": animation_players,
+			"animation_trees": animation_trees,
 			"skeletons_3d": skeletons,
 			"navigation_regions_3d": navigation_regions,
+			"navigation_links_3d": navigation_links,
+			"audio_stream_players_3d": audio_players_3d,
+			"world_environments": world_environments,
+			"occluders_3d": occluders_3d,
+			"decals_3d": decals_3d,
+			"reflection_probes": reflection_probes,
+			"fog_volumes": fog_volumes,
+			"lightmap_gi_nodes": lightmap_gi_nodes,
+			"voxel_gi_nodes": voxel_gi_nodes,
 		},
+		"environment_features": environment_features,
 		"performance": {
 			"fps": _metric(Performance.TIME_FPS),
 			"process_seconds": _metric(Performance.TIME_PROCESS),
