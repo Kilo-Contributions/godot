@@ -31,6 +31,12 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+      - name: Setup Python and Godot-pinned SCons
+        uses: ./.github/actions/godot-deps
+        with:
+          python-version: '3.x'
+          python-arch: 'x64'
+          scons-version: '4.10.1'
       - name: Probe Visual Studio x64 toolchain
         shell: pwsh
         run: |
