@@ -40,7 +40,9 @@ jobs:
           $row = Get-Content -Raw $receipt | ConvertFrom-Json
           if ($row.schema -ne 'colony.godot-windows-toolchain/v1') { throw 'wrong receipt schema' }
           if ($row.toolchain.toolchain -ne 'msvc') { throw 'MSVC was not selected' }
-          if ($row.toolchain.discovery -ne 'vswhere+VsDevCmd') { throw 'unexpected discovery route' }
+          if ($row.toolchain.discovery -ne 'vswhere+VsDevCmd+SCons.msvc_exists') { throw 'unexpected discovery route' }
           if (-not (Test-Path $row.toolchain.compiler)) { throw 'reported compiler does not exist' }
+          if ($row.toolchain.scons_msvc_exists -ne $true) { throw 'Godot SCons MSVC predicate did not pass' }
+          if (-not $row.toolchain.scons_version) { throw 'SCons version missing from receipt' }
           if ($row.attestation -ne $false) { throw 'probe receipt must not claim attestation' }
           Write-Output ('GODOT_WINDOWS_MSVC_PROBE_OK ' + ($row | ConvertTo-Json -Compress))
