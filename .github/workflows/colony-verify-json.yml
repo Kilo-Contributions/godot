@@ -5,10 +5,14 @@ on:
       - 'gpt6/verify-json-project-profile-20261210'
     paths:
       - 'main/main.cpp'
+      - 'misc/scripts/colony_scene_inspect.gd'
+      - 'misc/scripts/test_colony_scene_inspect.py'
       - '.github/workflows/colony-verify-json.yml'
   pull_request:
     paths:
       - 'main/main.cpp'
+      - 'misc/scripts/colony_scene_inspect.gd'
+      - 'misc/scripts/test_colony_scene_inspect.py'
       - '.github/workflows/colony-verify-json.yml'
 permissions:
   contents: read
