@@ -8,7 +8,7 @@ Run:
 
 For meaningful draw-call, primitive, and video-memory metrics, run with a real display/render loop instead of a headless platform. The report explicitly sets `performance.render_metrics_meaningful=false` when `Engine.get_frames_drawn()==0`; zero headless draw calls are not treated as proof of a cheap scene.
 
-The report includes exact engine identity, display server, rendering method/driver, scene SHA-256 before/after, bounded live node/type/script census, sample paths, MultiMesh capacities, lights/cameras/particles, physics/collision/animation/navigation categories, Performance monitors, warmup/frame counts, limits, and explicit truncation.
+The report includes exact engine identity, display server, rendering method/driver, scene SHA-256 before/after, bounded live node/type/script census, sample paths, MultiMesh capacities, lights/cameras/particles, body/collision/animation/navigation categories, 3D audio, NavigationLink3D, OccluderInstance3D, Decal, ReflectionProbe, FogVolume, LightmapGI and VoxelGI counts, plus bounded WorldEnvironment feature snapshots (SSAO/SSIL/SSR/SDFGI/volumetric fog/glow), Performance monitors, warmup/frame counts, limits, and explicit truncation.
 
 Security: scene instantiation, autoloads, `_ready()`, timers, resource loading, and other project code can execute. This is **not a sandbox**. Use only colony-controlled trusted projects in isolated workers.
 
