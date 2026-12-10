@@ -528,7 +528,8 @@ static bool _verify_json_run(const String &p_output_path) {
 	const int scenes_total = scene_paths.size();
 	const int tests_total = scripts_total + scenes_total;
 	const int tests_passed = scripts_passed + scenes_passed;
-	const bool success = (tests_passed == tests_total);
+	// A zero-resource scan is not evidence that a project was verified.
+	const bool success = (tests_total > 0 && tests_passed == tests_total);
 
 	Dictionary summary;
 	summary["scripts_total"] = scripts_total;
