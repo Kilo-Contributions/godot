@@ -46,8 +46,8 @@ func _run() -> void:
 		return
 	var region = NavigationRegion3D.new()
 	var nav = NavigationMesh.new()
-	nav.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_MESH_INSTANCES
-	nav.agent_radius = 0.4
+	nav.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	nav.agent_radius = 0.5
 	nav.agent_height = 1.5
 	nav.agent_max_climb = 0.25
 	region.navigation_mesh = nav
@@ -84,6 +84,7 @@ func _run() -> void:
 	var detour = 0.0
 	for point in path:
 		detour = maxf(detour, absf(point.z))
+	print("NAV_DIAGNOSTIC ", path, " detour=", detour, " polygons=", nav.get_polygon_count())
 	if not _check(path.size() >= 3 and detour > 2.0 and path[path.size() - 1].distance_to(goal) < 0.6, "navmesh routes around barrier"):
 		return
 	actor = CharacterBody3D.new()
