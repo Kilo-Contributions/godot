@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "colony_windows_build.py"
@@ -25,6 +26,54 @@ def test_env_value_is_case_insensitive():
     assert mod.env_value({"Path": "A"}, "PATH") == "A"
     assert mod.env_value({"VCTOOLSINSTALLDIR": "B"}, "VCToolsInstallDir") == "B"
     assert mod.env_value({}, "PATH", "fallback") == "fallback"
+
+
+def test_scons_selection_overrides_are_rejected():
+    for arg in (
+        "platform=linuxbsd", "use_mingw=no", "mingw_prefix=C:\\other",
+        "arch=x86_32", "msvc_version=14.3", "mssdk_version=10.0", "use_llvm=yes",
+    ):
+        try:
+            mod.validate_scons_args(["target=editor", arg])
+        except mod.ToolchainError:
+            pass
+        else:
+            raise AssertionError(f"selection override was accepted: {arg}")
+    assert mod.validate_scons_args(["--", "target=editor", "dev_build=yes"]) == [
+        "target=editor", "dev_build=yes"
+    ]
+
+
+def test_mingw_target_must_be_x86_64_windows(monkeypatch):
+    monkeypatch.setattr(
+        mod.subprocess, "run",
+        lambda *a, **k: SimpleNamespace(returncode=0, stdout="x86_64-w64-mingw32\n"),
+    )
+    assert mod.validate_mingw_target("gcc.exe", {"PATH": ""}) == "x86_64-w64-mingw32"
+    monkeypatch.setattr(
+        mod.subprocess, "run",
+        lambda *a, **k: SimpleNamespace(returncode=0, stdout="i686-w64-mingw32\n"),
+    )
+    try:
+        mod.validate_mingw_target("gcc.exe", {"PATH": ""})
+    except mod.ToolchainError:
+        pass
+    else:
+        raise AssertionError("32-bit MinGW target must be rejected")
+
+
+def test_relative_mingw_prefix_is_resolved_before_export(tmp_path, monkeypatch):
+    prefix = tmp_path / "toolchain"
+    (prefix / "bin").mkdir(parents=True)
+    compiler = prefix / "bin" / "x86_64-w64-mingw32-gcc.exe"
+    compiler.write_bytes(b"fixture")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(mod, "validate_mingw_target", lambda compiler, env: "x86_64-w64-mingw32")
+    env, details = mod.discover_mingw({"PATH": ""}, "toolchain")
+    assert Path(env["MINGW_PREFIX"]).is_absolute()
+    assert env["MINGW_PREFIX"] == str(prefix.resolve())
+    assert details["mingw_prefix"] == str(prefix.resolve())
+    assert details["target"] == "x86_64-w64-mingw32"
 
 
 def test_vswhere_candidates_are_deterministic():
@@ -55,8 +104,8 @@ def test_scons_command_selects_toolchain(monkeypatch):
     monkeypatch.setattr(mod.importlib.util, "find_spec", lambda name: object())
     msvc = mod.scons_command(["target=editor", "dev_build=yes"], "msvc")
     mingw = mod.scons_command(["target=editor"], "mingw")
-    assert msvc[-4:] == ["platform=windows", "use_mingw=no", "target=editor", "dev_build=yes"]
-    assert mingw[-3:] == ["platform=windows", "use_mingw=yes", "target=editor"]
+    assert msvc[-5:] == ["platform=windows", "arch=x86_64", "use_mingw=no", "target=editor", "dev_build=yes"]
+    assert mingw[-4:] == ["platform=windows", "arch=x86_64", "use_mingw=yes", "target=editor"]
 
 
 def test_receipt_is_exclusive(tmp_path):
