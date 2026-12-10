@@ -136,5 +136,10 @@ jobs:
           row=json.load(open(sys.argv[1], encoding='utf-8'))
           assert row['summary']['success'] is False
           assert row['summary']['tests_total']==0
+          p=row['project']
+          assert p['physics']['interpolation'] is False, p['physics']
+          assert p['rendering']['taa'] is False, p['rendering']
+          assert int(p['rendering']['screen_space_aa'])==0, p['rendering']
+          assert p['rendering']['occlusion_culling'] is False, p['rendering']
           print('GODOT_VERIFY_JSON_EMPTY_REJECTED')
           PY
