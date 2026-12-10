@@ -1,0 +1,225 @@
+extends SceneTree
+## Colony-only bounded live-scene inspection. Trusted isolated projects only.
+## Boots one PackedScene, allows a bounded warmup, then emits structured runtime
+## evidence without modifying project files.
+
+const MAX_TRAVERSED_NODES := 50000
+const MAX_SAMPLED_NODES := 2000
+const MAX_WARMUP_FRAMES := 600
+
+func _initialize() -> void:
+	call_deferred("_inspect")
+
+func _metric(id: int) -> float:
+	var value := Performance.get_monitor(id)
+	return float(value) if value != null else 0.0
+
+func _inspect() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() < 2 or args.size() > 3:
+		printerr("Usage: -- res://scene.tscn /absolute/new-report.json [warmup_frames]")
+		quit(2)
+		return
+	var scene_path := String(args[0])
+	var output := String(args[1])
+	var warmup := 3
+	if args.size() == 3:
+		if not String(args[2]).is_valid_int():
+			printerr("warmup_frames must be an integer")
+			quit(2)
+			return
+		warmup = int(args[2])
+	if warmup < 0 or warmup > MAX_WARMUP_FRAMES:
+		printerr("warmup_frames outside bounded range")
+		quit(2)
+		return
+	if not scene_path.begins_with("res://") or scene_path.contains("..") or not output.is_absolute_path() or FileAccess.file_exists(output):
+		printerr("Expected a res:// scene and a new absolute output path")
+		quit(2)
+		return
+	if not ResourceLoader.exists(scene_path, "PackedScene"):
+		printerr("Scene not found: ", scene_path)
+		quit(1)
+		return
+
+	var source_digest := FileAccess.get_sha256(scene_path)
+	if source_digest.length() != 64:
+		printerr("Cannot fingerprint runtime scene source")
+		quit(1)
+		return
+	var packed := ResourceLoader.load(scene_path, "PackedScene") as PackedScene
+	if packed == null:
+		printerr("Scene could not be loaded")
+		quit(1)
+		return
+	var instance := packed.instantiate()
+	if instance == null:
+		printerr("Scene could not be instantiated")
+		quit(1)
+		return
+	root.add_child(instance)
+
+	var start_process_frame := Engine.get_process_frames()
+	var start_physics_frame := Engine.get_physics_frames()
+	for _i in range(warmup):
+		await process_frame
+
+	var queue: Array[Node] = [instance]
+	var sampled: Array = []
+	var type_counts: Dictionary = {}
+	var script_counts: Dictionary = {}
+	var groups_total := 0
+	var traversed := 0
+	var mesh_instances := 0
+	var multimesh_nodes := 0
+	var multimesh_capacity := 0
+	var multimesh_visible := 0
+	var lights := 0
+	var cameras := 0
+	var gpu_particles := 0
+	var cpu_particles := 0
+	var physics_bodies := 0
+	var collision_objects := 0
+	var collision_shapes := 0
+	var areas := 0
+	var animation_players := 0
+	var skeletons := 0
+	var navigation_regions := 0
+	var truncated := false
+
+	while not queue.is_empty():
+		if traversed >= MAX_TRAVERSED_NODES:
+			truncated = true
+			break
+		var node := queue.pop_back()
+		traversed += 1
+		var class_name := node.get_class()
+		type_counts[class_name] = int(type_counts.get(class_name, 0)) + 1
+		var script_path := ""
+		var script := node.get_script()
+		if script is Resource:
+			script_path = script.resource_path
+			if not script_path.is_empty():
+				script_counts[script_path] = int(script_counts.get(script_path, 0)) + 1
+		var node_groups := node.get_groups()
+		groups_total += node_groups.size()
+		if sampled.size() < MAX_SAMPLED_NODES:
+			sampled.append({
+				"path": String(instance.get_path_to(node)),
+				"type": class_name,
+				"script": script_path,
+				"group_count": node_groups.size(),
+			})
+		elif sampled.size() == MAX_SAMPLED_NODES:
+			truncated = true
+
+		if node is MeshInstance3D:
+			mesh_instances += 1
+		if node is MultiMeshInstance3D:
+			multimesh_nodes += 1
+			var multi := (node as MultiMeshInstance3D).multimesh
+			if multi != null:
+				multimesh_capacity += multi.instance_count
+				multimesh_visible += multi.instance_count if multi.visible_instance_count < 0 else mini(multi.visible_instance_count, multi.instance_count)
+		if node is Light3D:
+			lights += 1
+		if node is Camera3D:
+			cameras += 1
+		if node is GPUParticles3D:
+			gpu_particles += 1
+		if node is CPUParticles3D:
+			cpu_particles += 1
+		if node is PhysicsBody3D:
+			physics_bodies += 1
+		if node is CollisionObject3D:
+			collision_objects += 1
+		if node is CollisionShape3D:
+			collision_shapes += 1
+		if node is Area3D:
+			areas += 1
+		if node is AnimationPlayer:
+			animation_players += 1
+		if node is Skeleton3D:
+			skeletons += 1
+		if node is NavigationRegion3D:
+			navigation_regions += 1
+
+		var children := node.get_children(true)
+		for child in children:
+			if child is Node:
+				queue.append(child)
+
+	var frames_drawn := Engine.get_frames_drawn()
+	var report := {
+		"schema": "colony.godot.runtime-inspection.v1",
+		"scope": "instantiated_scene_after_bounded_warmup",
+		"engine": Engine.get_version_info(),
+		"scene": scene_path,
+		"scene_file_sha256": source_digest,
+		"source_unchanged": FileAccess.get_sha256(scene_path) == source_digest,
+		"warmup_frames_requested": warmup,
+		"process_frames_elapsed": Engine.get_process_frames() - start_process_frame,
+		"physics_frames_elapsed": Engine.get_physics_frames() - start_physics_frame,
+		"frames_drawn": frames_drawn,
+		"display_server": DisplayServer.get_name(),
+		"rendering_method": RenderingServer.get_current_rendering_method(),
+		"rendering_driver": RenderingServer.get_current_rendering_driver_name(),
+		"scene_nodes_traversed": traversed,
+		"node_types": type_counts,
+		"script_instances": script_counts,
+		"group_memberships": groups_total,
+		"sample_nodes": sampled,
+		"categories": {
+			"mesh_instances": mesh_instances,
+			"multimesh_nodes": multimesh_nodes,
+			"multimesh_capacity": multimesh_capacity,
+			"multimesh_visible": multimesh_visible,
+			"lights_3d": lights,
+			"cameras_3d": cameras,
+			"gpu_particles_3d": gpu_particles,
+			"cpu_particles_3d": cpu_particles,
+			"physics_bodies_3d": physics_bodies,
+			"collision_objects_3d": collision_objects,
+			"collision_shapes_3d": collision_shapes,
+			"areas_3d": areas,
+			"animation_players": animation_players,
+			"skeletons_3d": skeletons,
+			"navigation_regions_3d": navigation_regions,
+		},
+		"performance": {
+			"fps": _metric(Performance.TIME_FPS),
+			"process_seconds": _metric(Performance.TIME_PROCESS),
+			"physics_process_seconds": _metric(Performance.TIME_PHYSICS_PROCESS),
+			"global_node_count": _metric(Performance.OBJECT_NODE_COUNT),
+			"render_objects_in_frame": _metric(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+			"render_primitives_in_frame": _metric(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+			"render_draw_calls_in_frame": _metric(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			"video_memory_bytes": _metric(Performance.RENDER_VIDEO_MEM_USED),
+			"texture_memory_bytes": _metric(Performance.RENDER_TEXTURE_MEM_USED),
+			"buffer_memory_bytes": _metric(Performance.RENDER_BUFFER_MEM_USED),
+			"physics_3d_active_objects": _metric(Performance.PHYSICS_3D_ACTIVE_OBJECTS),
+			"physics_3d_collision_pairs": _metric(Performance.PHYSICS_3D_COLLISION_PAIRS),
+			"physics_3d_islands": _metric(Performance.PHYSICS_3D_ISLAND_COUNT),
+			"render_metrics_meaningful": frames_drawn > 0,
+		},
+		"limits": {
+			"max_traversed_nodes": MAX_TRAVERSED_NODES,
+			"max_sampled_nodes": MAX_SAMPLED_NODES,
+			"max_warmup_frames": MAX_WARMUP_FRAMES,
+		},
+		"truncated": truncated,
+		"runtime_proof": true,
+	}
+
+	var file := FileAccess.open(output, FileAccess.WRITE)
+	if file == null:
+		printerr("Cannot open report output")
+		instance.queue_free()
+		quit(2)
+		return
+	file.store_string(JSON.stringify(report) + "\n")
+	file.flush()
+	var write_error := file.get_error()
+	file.close()
+	instance.queue_free()
+	quit(0 if write_error == OK and traversed > 0 and report["source_unchanged"] and not truncated else 1)
