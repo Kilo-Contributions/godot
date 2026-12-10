@@ -1,0 +1,156 @@
+"""Native regression runner for colony live-scene runtime inspection."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine", required=True, type=Path)
+    parser.add_argument("--slot", type=Path, help="Windows colony single-flight godot_slot.ps1")
+    args = parser.parse_args()
+    if not __debug__:
+        parser.error("Do not run regression fixtures with Python optimization")
+    engine = args.engine.resolve(strict=True)
+    slot = args.slot.resolve(strict=True) if args.slot else None
+    if os.name == "nt" and slot is None:
+        parser.error("Windows colony runs require --slot")
+    inspector = Path(__file__).with_name("colony_runtime_inspect.gd").resolve(strict=True)
+
+    with tempfile.TemporaryDirectory(prefix="colony-runtime-test-") as tmp:
+        root = Path(tmp)
+        project = root / "project"
+        project.mkdir()
+        (project / "project.godot").write_text(
+            '[application]\nconfig/name="RuntimeFixture"\n'
+            '[rendering]\nrenderer/rendering_method="gl_compatibility"\n',
+            encoding="utf-8",
+        )
+        fixture = project / "fixture.gd"
+        fixture.write_text(
+            '''extends Node3D
+func _ready():
+ var cam=Camera3D.new();cam.name="RuntimeCamera";add_child(cam)
+ var light=DirectionalLight3D.new();light.name="RuntimeSun";add_child(light)
+ var body=StaticBody3D.new();body.name="RuntimeBody";add_child(body)
+ var shape=CollisionShape3D.new();var box=BoxShape3D.new();box.size=Vector3(2,1,2);shape.shape=box;body.add_child(shape)
+ var mesh_node=MeshInstance3D.new();var mesh=BoxMesh.new();mesh.size=Vector3(2,1,2);mesh_node.mesh=mesh;body.add_child(mesh_node)
+ var area=Area3D.new();area.name="RuntimeArea";add_child(area)
+ var area_shape=CollisionShape3D.new();var sphere=SphereShape3D.new();sphere.radius=1.0;area_shape.shape=sphere;area.add_child(area_shape)
+ var multi_node=MultiMeshInstance3D.new();multi_node.name="RuntimeMulti";var multi=MultiMesh.new();multi.transform_format=MultiMesh.TRANSFORM_3D;multi.mesh=BoxMesh.new();multi.instance_count=5;multi.visible_instance_count=3;multi_node.multimesh=multi;add_child(multi_node)
+ var particles=GPUParticles3D.new();particles.name="RuntimeParticles";particles.amount=8;add_child(particles)
+ var anim=AnimationPlayer.new();anim.name="RuntimeAnimation";add_child(anim)
+''',
+            encoding="utf-8",
+        )
+        scene = project / "main.tscn"
+        scene.write_text(
+            '[gd_scene load_steps=2 format=3]\n'
+            '[ext_resource type="Script" path="res://fixture.gd" id="1"]\n'
+            '[node name="RuntimeRoot" type="Node3D"]\n'
+            'script = ExtResource("1")\n',
+            encoding="utf-8",
+        )
+
+        def run(scene_arg, output, warmup="3", expected=0):
+            cmd = [
+                str(engine), "--headless", "--fixed-fps", "60",
+                "--rendering-method", "gl_compatibility",
+                "--audio-driver", "Dummy",
+                "--path", str(project),
+                "--script", str(inspector),
+                "--", scene_arg, str(output), str(warmup),
+            ]
+            if slot:
+                cmd = [
+                    "powershell.exe", "-NoProfile", "-NonInteractive", "-File", str(slot),
+                    "-Exe", str(engine), "-WaitMin", "0.25", "-TimeoutMin", "1",
+                    "-ArgLine", " " + subprocess.list2cmdline(cmd[1:]),
+                ]
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=100)
+            if result.returncode != expected:
+                raise AssertionError((cmd, result.returncode, result.stdout, result.stderr))
+            return result
+
+        output = root / "runtime.json"
+        run("res://main.tscn", output, expected=0)
+        report = json.loads(output.read_text(encoding="utf-8"))
+        assert report["schema"] == "colony.godot.runtime-inspection.v1"
+        assert report["scope"] == "instantiated_scene_after_bounded_warmup"
+        assert report["runtime_proof"] is True
+        assert report["source_unchanged"] is True
+        assert report["scene_file_sha256"] == hashlib.sha256(scene.read_bytes()).hexdigest()
+        assert report["warmup_frames_requested"] == 3
+        assert report["process_frames_elapsed"] >= 3
+        assert report["scene_nodes_traversed"] >= 11
+        assert report["categories"]["mesh_instances"] >= 1
+        assert report["categories"]["multimesh_nodes"] == 1
+        assert report["categories"]["multimesh_capacity"] == 5
+        assert report["categories"]["multimesh_visible"] == 3
+        assert report["categories"]["lights_3d"] == 1
+        assert report["categories"]["cameras_3d"] == 1
+        assert report["categories"]["gpu_particles_3d"] == 1
+        assert report["categories"]["physics_bodies_3d"] == 1
+        assert report["categories"]["collision_objects_3d"] == 2
+        assert report["categories"]["collision_shapes_3d"] == 2
+        assert report["categories"]["areas_3d"] == 1
+        assert report["categories"]["animation_players"] == 1
+        assert report["script_instances"]["res://fixture.gd"] == 1
+        assert report["rendering_method"] == "gl_compatibility"
+        assert report["display_server"].lower() == "headless"
+        assert report["frames_drawn"] == 0
+        assert report["performance"]["render_metrics_meaningful"] is False
+        assert not report["traversal_truncated"]
+        print("PASS live runtime census", flush=True)
+
+        before = output.read_bytes()
+        run("res://main.tscn", output, expected=2)
+        assert output.read_bytes() == before
+        print("PASS output preservation", flush=True)
+
+        missing = root / "missing.json"
+        run("res://missing.tscn", missing, expected=1)
+        assert not missing.exists()
+        print("PASS missing scene", flush=True)
+
+        bad_warmup = root / "bad-warmup.json"
+        run("res://main.tscn", bad_warmup, warmup="601", expected=2)
+        assert not bad_warmup.exists()
+        print("PASS warmup bound", flush=True)
+
+        # More than the path-sample cap remains a valid full census.
+        large_script = project / "large.gd"
+        large_script.write_text(
+            'extends Node\nfunc _ready():\n for i in range(2005):\n  var n=Node.new();n.name="N%d"%i;add_child(n)\n',
+            encoding="utf-8",
+        )
+        large_scene = project / "large.tscn"
+        large_scene.write_text(
+            '[gd_scene load_steps=2 format=3]\n'
+            '[ext_resource type="Script" path="res://large.gd" id="1"]\n'
+            '[node name="Large" type="Node"]\nscript = ExtResource("1")\n',
+            encoding="utf-8",
+        )
+        large_output = root / "large.json"
+        run("res://large.tscn", large_output, warmup="1", expected=0)
+        large = json.loads(large_output.read_text(encoding="utf-8"))
+        assert large["scene_nodes_traversed"] == 2006
+        assert large["sample_truncated"] is True
+        assert large["traversal_truncated"] is False
+        assert len(large["sample_nodes"]) == 2000
+        print("PASS sample cap without false failure", flush=True)
+
+        print(json.dumps({
+            "engine": report["engine"],
+            "inspector_sha256": hashlib.sha256(inspector.read_bytes()).hexdigest(),
+            "runtime_report_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
+        }, sort_keys=True))
+    print("5/5 native runtime inspection cases passed", flush=True)
+
+
+if __name__ == "__main__":
+    main()
