@@ -91,6 +91,30 @@ def test_vsdevcmd_bootstrap_quotes_spaced_path():
     assert text.endswith("@set\r\n")
 
 
+def test_scons_msvc_probe_parses_engine_predicate(monkeypatch):
+    class Completed:
+        returncode = 0
+        stdout = "4.10.1\n1\n"
+        stderr = ""
+
+    monkeypatch.setattr(mod.subprocess, "run", lambda *args, **kwargs: Completed())
+    found, version = mod.scons_msvc_probe({"PATH": "fixture"})
+    assert found is True
+    assert version == "4.10.1"
+
+
+def test_scons_msvc_probe_rejects_false_predicate(monkeypatch):
+    class Completed:
+        returncode = 0
+        stdout = "4.10.1\n0\n"
+        stderr = ""
+
+    monkeypatch.setattr(mod.subprocess, "run", lambda *args, **kwargs: Completed())
+    found, version = mod.scons_msvc_probe({"PATH": "fixture"})
+    assert found is False
+    assert version == "4.10.1"
+
+
 def test_mingw_prefix_compiler_selection(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
