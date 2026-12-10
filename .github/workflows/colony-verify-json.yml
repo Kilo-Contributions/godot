@@ -66,6 +66,7 @@ jobs:
           renderer/rendering_method.mobile="mobile"
           renderer/rendering_method.web="gl_compatibility"
           occlusion_culling/use_occlusion_culling=true
+          anti_aliasing/quality/use_taa.linuxbsd=true
           lights_and_shadows/directional_shadow/size=4096
           lights_and_shadows/directional_shadow/size.linuxbsd=2048
           EOF
@@ -106,6 +107,8 @@ jobs:
           # Linux feature override proves the effective receipt is not merely the raw base setting.
           assert int(rendering['directional_shadow_size'])==2048, rendering
           assert int(rendering['directional_shadow_size_base'])==4096, rendering
+          # Override-only setting: no base TAA key exists in the fixture.
+          assert rendering['taa'] is True, rendering
           runtime=rendering['runtime']
           assert runtime['method']=='gl_compatibility', runtime
           assert runtime['method_source']=='command_line', runtime
