@@ -582,6 +582,11 @@ static bool _verify_json_run(const String &p_output_path) {
 	rendering_info["method_web"] = ProjectSettings::get_singleton()->get_setting("rendering/renderer/rendering_method.web");
 	rendering_info["driver_windows"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/driver.windows");
 	rendering_info["driver_linuxbsd"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/driver.linuxbsd");
+	rendering_info["driver_macos"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/driver.macos");
+	rendering_info["fallback_to_vulkan"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/fallback_to_vulkan");
+	rendering_info["pipeline_cache"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/pipeline_cache/enable");
+	rendering_info["shader_cache"] = ProjectSettings::get_singleton()->get_setting("rendering/shader_compiler/shader_cache/enabled");
+	rendering_info["shader_cache_zstd"] = ProjectSettings::get_singleton()->get_setting("rendering/shader_compiler/shader_cache/use_zstd_compression");
 	rendering_info["msaa_3d"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/quality/msaa_3d");
 	rendering_info["debanding"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/quality/use_debanding");
 	rendering_info["roughness_limiter"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/screen_space_roughness_limiter/enabled");
