@@ -2,6 +2,7 @@ extends SceneTree
 ## Colony-only saved SceneState inspection. Trusted projects only.
 const MAX_NODES = 2000
 const MAX_PROPS = 64
+const MAX_GROUPS = 64
 const MAX_CONNECTIONS = 2000
 const MAX_DEPENDENCIES = 2000
 
@@ -22,6 +23,11 @@ func _inspect() -> void:
 		return
 	if not ResourceLoader.exists(path, "PackedScene"):
 		printerr("Scene not found: ", path)
+		quit(1)
+		return
+	var source_digest = FileAccess.get_sha256(path)
+	if source_digest.length() != 64:
+		printerr("Cannot fingerprint saved scene")
 		quit(1)
 		return
 	var packed = ResourceLoader.load(path, "PackedScene") as PackedScene
@@ -57,11 +63,15 @@ func _inspect() -> void:
 		var placeholder = ""
 		if state.is_node_instance_placeholder(i):
 			placeholder = state.get_node_instance_placeholder(i)
+		var groups = state.get_node_groups(i)
+		if groups.size() > MAX_GROUPS:
+			truncated = true
 		nodes.append({
 			"path": String(state.get_node_path(i)),
 			"parent": String(state.get_node_path(i, true)),
 			"type": node_type,
-			"groups": Array(state.get_node_groups(i)),
+			"group_count": groups.size(),
+			"groups": Array(groups.slice(0, MAX_GROUPS)),
 			"script": script_path,
 			"instance": instance.resource_path if instance != null else "",
 			"placeholder": placeholder,
@@ -80,12 +90,14 @@ func _inspect() -> void:
 	var dependencies = ResourceLoader.get_dependencies(path)
 	var dependency_count = dependencies.size()
 	var base_state = state.get_base_scene_state()
+	var source_unchanged = FileAccess.get_sha256(path) == source_digest
 	var report = {
 		"schema": "colony.godot.scene-inspection.v1",
 		"scope": "saved_scene_state_only",
 		"engine": Engine.get_version_info(),
 		"scene": path,
-		"scene_file_sha256": FileAccess.get_sha256(path),
+		"scene_file_sha256": source_digest,
+		"source_unchanged": source_unchanged,
 		"base_scene": base_state.get_path() if base_state != null else "",
 		"node_count": total,
 		"node_types": types,
@@ -106,4 +118,4 @@ func _inspect() -> void:
 	file.flush()
 	var write_error = file.get_error()
 	file.close()
-	quit(0 if write_error == OK and total > 0 and not report["truncated"] else 1)
+	quit(0 if write_error == OK and total > 0 and source_unchanged and not report["truncated"] else 1)
