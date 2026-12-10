@@ -158,3 +158,18 @@ jobs:
           assert p['rendering']['occlusion_culling'] is False, p['rendering']
           print('GODOT_VERIFY_JSON_EMPTY_REJECTED')
           PY
+
+      - name: Run saved-scene inspector regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="$(find bin -maxdepth 1 -type f -name 'godot.linuxbsd.editor*' -perm -111 | head -n1)"
+          test -n "$GODOT"
+          python3 misc/scripts/test_colony_scene_inspect.py --engine "$GODOT"
+      - name: Run live runtime inspector regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="$(find bin -maxdepth 1 -type f -name 'godot.linuxbsd.editor*' -perm -111 | head -n1)"
+          test -n "$GODOT"
+          python3 misc/scripts/test_colony_runtime_inspect.py --engine "$GODOT"
