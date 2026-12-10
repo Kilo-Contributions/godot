@@ -2,7 +2,7 @@ name: Colony verify-json Linux contract
 on:
   push:
     branches:
-      - 'gpt6/verify-json-project-profile-20261210'
+      - 'colony/4.7.1/runtime-inspection'
     paths:
       - 'main/main.cpp'
       - '.github/workflows/colony-verify-json.yml'
