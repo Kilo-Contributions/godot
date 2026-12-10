@@ -158,9 +158,9 @@ def main():
         run("res://cached.tscn", cache_output, 0)
         cache_report = read_report(cache_output)
         assert cache_report["node_count"] == 2
-        assert cache_report["nodes"][0]["path"] == "FreshRoot"
+        assert cache_report["nodes"][0]["path"] == "."
         assert cache_report["nodes"][0]["type"] == "Node3D"
-        assert cache_report["nodes"][1]["path"] == "FreshRoot/FreshChild"
+        assert cache_report["nodes"][1]["path"] == "FreshChild"
         assert cache_report["nodes"][1]["type"] == "Camera3D"
         assert cache_report["scene_file_sha256"] == hashlib.sha256(cached.read_bytes()).hexdigest()
         print("PASS cache bypass", flush=True)
