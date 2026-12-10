@@ -1,0 +1,3 @@
+# Colony saved scene inspection
+
+Run in an isolated, trusted project: `godot --headless --path PROJECT --script ABSOLUTE_SCRIPT_PATH -- res://main.tscn ABSOLUTE_NEW_JSON_PATH`. Resource loading and custom SceneTree startup can execute project code, including autoloads; not a sandbox for untrusted projects. Reports saved node types, paths, script references, instances, signal connections and direct ResourceLoader dependencies; inherited/instanced child trees are not expanded. No gameplay, rendering or import verification claim. Counts and truncation are explicit. Exit 0 for nonempty untruncated output, 1 for incomplete/failed, 2 for CLI/output error. Native qualification required on exact fork binary. Colony-only tool; no engine rebuild required for this script.
