@@ -21,6 +21,12 @@ def test_parse_env_dump_preserves_equals_in_values():
     assert "NOPE" not in row
 
 
+def test_env_value_is_case_insensitive():
+    assert mod.env_value({"Path": "A"}, "PATH") == "A"
+    assert mod.env_value({"VCTOOLSINSTALLDIR": "B"}, "VCToolsInstallDir") == "B"
+    assert mod.env_value({}, "PATH", "fallback") == "fallback"
+
+
 def test_vswhere_candidates_are_deterministic():
     rows = mod.vswhere_candidates({"ProgramFiles(x86)": r"D:\PF86", "PATH": ""})
     assert rows[0] == Path(r"D:\PF86") / "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
