@@ -29,11 +29,19 @@ def parse_env_dump(text: str) -> dict[str, str]:
     return env
 
 
+def env_value(env: dict[str, str], name: str, default: str = "") -> str:
+    wanted = name.upper()
+    for key, value in env.items():
+        if key.upper() == wanted:
+            return value
+    return default
+
+
 def vswhere_candidates(env: dict[str, str] | None = None) -> list[Path]:
     env = os.environ if env is None else env
     roots = []
     for key in ("ProgramFiles(x86)", "PROGRAMFILES(X86)"):
-        value = env.get(key)
+        value = env_value(env, key)
         if value:
             roots.append(Path(value))
     roots.append(Path(r"C:\Program Files (x86)"))
@@ -46,7 +54,7 @@ def vswhere_candidates(env: dict[str, str] | None = None) -> list[Path]:
 
 
 def find_vswhere(env: dict[str, str] | None = None) -> Path | None:
-    direct = shutil.which("vswhere.exe", path=(env or os.environ).get("PATH"))
+    direct = shutil.which("vswhere.exe", path=env_value(dict(env or os.environ), "PATH"))
     if direct:
         return Path(direct)
     return next((p for p in vswhere_candidates(env) if p.is_file()), None)
@@ -76,8 +84,8 @@ def discover_msvc(base_env: dict[str, str] | None = None) -> tuple[dict[str, str
     )
     if loaded.returncode != 0:
         raise ToolchainError("VsDevCmd failed to initialize MSVC")
-    env = base_env | parse_env_dump(loaded.stdout)
-    cl = shutil.which("cl.exe", path=env.get("PATH"))
+    env = parse_env_dump(loaded.stdout)
+    cl = shutil.which("cl.exe", path=env_value(env, "PATH"))
     if not cl:
         raise ToolchainError("VsDevCmd completed but cl.exe is not on PATH")
     return env, {
@@ -85,7 +93,7 @@ def discover_msvc(base_env: dict[str, str] | None = None) -> tuple[dict[str, str
         "discovery": "vswhere+VsDevCmd",
         "compiler": str(Path(cl)),
         "vs_installation": install,
-        "vctools_install_dir": env.get("VCToolsInstallDir") or env.get("VCTOOLSINSTALLDIR"),
+        "vctools_install_dir": env_value(env, "VCToolsInstallDir") or None,
     }
 
 
@@ -98,7 +106,7 @@ def _mingw_compiler(prefix: str, env: dict[str, str]) -> str | None:
                 return str(candidate)
         return None
     for name in ("x86_64-w64-mingw32-gcc.exe", "gcc.exe"):
-        found = shutil.which(name, path=env.get("PATH"))
+        found = shutil.which(name, path=env_value(env, "PATH"))
         if found:
             return found
     return None
@@ -106,7 +114,7 @@ def _mingw_compiler(prefix: str, env: dict[str, str]) -> str | None:
 
 def discover_mingw(base_env: dict[str, str] | None = None, prefix: str = "") -> tuple[dict[str, str], dict] | None:
     env = dict(os.environ if base_env is None else base_env)
-    prefix = prefix or env.get("MINGW_PREFIX", "")
+    prefix = prefix or env_value(env, "MINGW_PREFIX")
     compiler = _mingw_compiler(prefix, env)
     if not compiler:
         return None
