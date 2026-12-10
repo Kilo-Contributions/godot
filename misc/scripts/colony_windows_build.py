@@ -87,6 +87,30 @@ def vsdevcmd_script(devcmd: Path) -> str:
     return f'@call "{devcmd}" -no_logo -arch=x64 -host_arch=x64\r\n@if errorlevel 1 exit /b %errorlevel%\r\n@set\r\n'
 
 
+def scons_msvc_probe(env: dict[str, str]) -> tuple[bool, str]:
+    """Run the exact SCons MSVC predicate used by Godot's Windows platform."""
+    command = [
+        sys.executable,
+        "-c",
+        (
+            "import SCons;"
+            "from SCons.Tool.MSCommon import msvc_exists;"
+            "print(SCons.__version__);"
+            "print('1' if msvc_exists() else '0')"
+        ),
+    ]
+    completed = subprocess.run(command, capture_output=True, text=True, timeout=20, env=env)
+    if completed.returncode != 0:
+        detail = (completed.stderr.strip() or completed.stdout.strip())[-1200:]
+        raise ToolchainError(
+            "SCons MSVC predicate probe failed" + (f": {detail}" if detail else "")
+        )
+    rows = [row.strip() for row in completed.stdout.splitlines() if row.strip()]
+    if len(rows) < 2:
+        raise ToolchainError(f"SCons MSVC predicate returned malformed output: {completed.stdout!r}")
+    return rows[-1] == "1", rows[-2]
+
+
 def discover_msvc(base_env: dict[str, str] | None = None) -> tuple[dict[str, str], dict[str, object]] | None:
     base_env = dict(os.environ if base_env is None else base_env)
     vswhere = find_vswhere(base_env)
@@ -143,13 +167,20 @@ def discover_msvc(base_env: dict[str, str] | None = None) -> tuple[dict[str, str
         raise ToolchainError(
             f"VsDevCmd did not select an x64 target (VSCMD_ARG_TGT_ARCH={target!r})"
         )
+    scons_detected, scons_version = scons_msvc_probe(env)
+    if not scons_detected:
+        raise ToolchainError(
+            f"SCons {scons_version} cannot detect Visual Studio even though cl.exe is present at {cl}"
+        )
     return env, {
         "toolchain": "msvc",
-        "discovery": "vswhere+VsDevCmd",
+        "discovery": "vswhere+VsDevCmd+SCons.msvc_exists",
         "compiler": str(Path(cl)),
         "vs_installation": install,
         "vctools_install_dir": env_value(env, "VCToolsInstallDir") or None,
         "target": "x86_64-msvc",
+        "scons_version": scons_version,
+        "scons_msvc_exists": True,
     }
 
 
