@@ -593,7 +593,7 @@ static bool _verify_json_run(const String &p_output_path) {
 	Dictionary physics_info;
 	physics_info["engine_3d"] = ProjectSettings::get_singleton()->get_setting("physics/3d/physics_engine");
 	physics_info["ticks_per_second"] = ProjectSettings::get_singleton()->get_setting("physics/common/physics_ticks_per_second");
-	physics_info["interpolation"] = ProjectSettings::get_singleton()->get_setting("physics/common/physics_interpolation");
+	physics_info["interpolation"] = ProjectSettings::get_singleton()->get_setting("physics/common/physics_interpolation", false);
 	physics_info["max_steps_per_frame"] = ProjectSettings::get_singleton()->get_setting("physics/common/max_physics_steps_per_frame");
 	physics_info["jolt_velocity_steps"] = ProjectSettings::get_singleton()->get_setting("physics/jolt_physics_3d/simulation/velocity_steps");
 	physics_info["jolt_position_steps"] = ProjectSettings::get_singleton()->get_setting("physics/jolt_physics_3d/simulation/position_steps");
@@ -625,15 +625,15 @@ static bool _verify_json_run(const String &p_output_path) {
 	rendering_info["msaa_3d"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/quality/msaa_3d");
 	rendering_info["debanding"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/quality/use_debanding");
 	rendering_info["roughness_limiter"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/screen_space_roughness_limiter/enabled");
-	rendering_info["occlusion_culling"] = ProjectSettings::get_singleton()->get_setting("rendering/occlusion_culling/use_occlusion_culling");
+	rendering_info["occlusion_culling"] = ProjectSettings::get_singleton()->get_setting("rendering/occlusion_culling/use_occlusion_culling", false);
 	rendering_info["scaling_mode"] = ProjectSettings::get_singleton()->get_setting("rendering/scaling_3d/mode");
 	rendering_info["scaling_scale"] = ProjectSettings::get_singleton()->get_setting("rendering/scaling_3d/scale");
-	rendering_info["taa"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/quality/use_taa");
+	rendering_info["taa"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/quality/use_taa", false);
 	rendering_info["anisotropic_filtering_level"] = ProjectSettings::get_singleton()->get_setting("rendering/textures/default_filters/anisotropic_filtering_level");
 	rendering_info["directional_shadow_size"] = ProjectSettings::get_singleton()->get_setting("rendering/lights_and_shadows/directional_shadow/size");
 	rendering_info["soft_shadow_filter_quality"] = ProjectSettings::get_singleton()->get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality");
 	rendering_info["positional_soft_shadow_filter_quality"] = ProjectSettings::get_singleton()->get_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality");
-	rendering_info["screen_space_aa"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/quality/screen_space_aa");
+	rendering_info["screen_space_aa"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/quality/screen_space_aa", 0);
 	rendering_info["roughness_limiter_amount"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/screen_space_roughness_limiter/amount");
 	rendering_info["roughness_limiter_limit"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/screen_space_roughness_limiter/limit");
 	rendering_info["fsr_sharpness"] = ProjectSettings::get_singleton()->get_setting("rendering/scaling_3d/fsr_sharpness");
