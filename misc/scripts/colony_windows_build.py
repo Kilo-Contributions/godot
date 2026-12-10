@@ -13,6 +13,10 @@ import tempfile
 from pathlib import Path
 
 SCHEMA = "colony.godot-windows-toolchain/v1"
+RESERVED_SCONS_KEYS = frozenset({
+    "platform", "use_mingw", "mingw_prefix", "arch",
+    "msvc_version", "mssdk_version", "use_llvm",
+})
 
 
 class ToolchainError(RuntimeError):
@@ -37,6 +41,23 @@ def env_value(env: dict[str, str], name: str, default: str = "") -> str:
         if key.upper() == wanted:
             return value
     return default
+
+
+def validate_scons_args(args: list[str]) -> list[str]:
+    cleaned = [arg for arg in args if arg != "--"]
+    conflicts = []
+    for arg in cleaned:
+        if "=" not in arg:
+            continue
+        key = arg.split("=", 1)[0].strip().lower()
+        if key in RESERVED_SCONS_KEYS:
+            conflicts.append(key)
+    if conflicts:
+        names = ", ".join(sorted(set(conflicts)))
+        raise ToolchainError(
+            "SCons arguments may not override validated toolchain selection: " + names
+        )
+    return cleaned
 
 
 def vswhere_candidates(env: dict[str, str] | None = None) -> list[Path]:
@@ -117,12 +138,18 @@ def discover_msvc(base_env: dict[str, str] | None = None) -> tuple[dict[str, str
     cl = shutil.which("cl.exe", path=env_value(env, "PATH"))
     if not cl:
         raise ToolchainError("VsDevCmd completed but cl.exe is not on PATH")
+    target = env_value(env, "VSCMD_ARG_TGT_ARCH").strip().lower()
+    if target not in {"x64", "amd64", "x86_64"}:
+        raise ToolchainError(
+            f"VsDevCmd did not select an x64 target (VSCMD_ARG_TGT_ARCH={target!r})"
+        )
     return env, {
         "toolchain": "msvc",
         "discovery": "vswhere+VsDevCmd",
         "compiler": str(Path(cl)),
         "vs_installation": install,
         "vctools_install_dir": env_value(env, "VCToolsInstallDir") or None,
+        "target": "x86_64-msvc",
     }
 
 
@@ -141,21 +168,43 @@ def _mingw_compiler(prefix: str, env: dict[str, str]) -> str | None:
     return None
 
 
+def validate_mingw_target(compiler: str, env: dict[str, str]) -> str:
+    try:
+        probe = subprocess.run(
+            [compiler, "-dumpmachine"],
+            capture_output=True, text=True, timeout=15, env=env,
+        )
+    except OSError as exc:
+        raise ToolchainError(f"cannot execute MinGW compiler: {exc}") from exc
+    target = probe.stdout.strip().lower()
+    if probe.returncode != 0 or not target:
+        raise ToolchainError("MinGW compiler did not report a target triple")
+    if not (target.startswith("x86_64-") and "mingw32" in target):
+        raise ToolchainError(
+            f"MinGW compiler target is not x86_64-w64-mingw32 compatible: {target!r}"
+        )
+    return target
+
+
 def discover_mingw(
     base_env: dict[str, str] | None = None, prefix: str = ""
 ) -> tuple[dict[str, str], dict[str, object]] | None:
     env = dict(os.environ if base_env is None else base_env)
     prefix = prefix or env_value(env, "MINGW_PREFIX")
+    if prefix:
+        prefix = str(Path(prefix).expanduser().resolve())
     compiler = _mingw_compiler(prefix, env)
     if not compiler:
         return None
+    target = validate_mingw_target(compiler, env)
     if prefix:
         env["MINGW_PREFIX"] = prefix
     return env, {
         "toolchain": "mingw",
         "discovery": "MINGW_PREFIX" if prefix else "PATH",
-        "compiler": compiler,
+        "compiler": str(Path(compiler).resolve()),
         "mingw_prefix": prefix or None,
+        "target": target,
     }
 
 
@@ -185,12 +234,13 @@ def select_toolchain(
 def scons_command(scons_args: list[str], toolchain: str) -> list[str]:
     if importlib.util.find_spec("SCons") is None:
         raise ToolchainError("Python module SCons is not installed in this interpreter")
-    args = ["platform=windows"]
+    cleaned = validate_scons_args(scons_args)
+    args = ["platform=windows", "arch=x86_64"]
     if toolchain == "mingw":
         args.append("use_mingw=yes")
     else:
         args.append("use_mingw=no")
-    args.extend(scons_args)
+    args.extend(cleaned)
     return [sys.executable, "-m", "SCons", *args]
 
 
@@ -198,10 +248,12 @@ def write_receipt(path: Path | None, receipt: dict[str, object]) -> None:
     if path is None:
         return
     path = path.resolve()
-    if path.exists():
-        raise ToolchainError(f"receipt path already exists: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8")
+    try:
+        with path.open("x", encoding="utf-8") as out:
+            out.write(json.dumps(receipt, sort_keys=True) + "\n")
+    except FileExistsError as exc:
+        raise ToolchainError(f"receipt path already exists: {path}") from exc
 
 
 def main(argv=None) -> int:
@@ -219,6 +271,7 @@ def main(argv=None) -> int:
     if os.name != "nt":
         parser.error("this launcher is for native Windows builds")
     try:
+        cleaned_scons_args = validate_scons_args(args.scons_args)
         env, details = select_toolchain(args.toolchain, dict(os.environ), args.mingw_prefix)
         receipt = {
             "schema": SCHEMA,
@@ -228,9 +281,9 @@ def main(argv=None) -> int:
             "probe_only": bool(args.probe_only),
             "attestation": False,
         }
-        command = None if args.probe_only else scons_command(args.scons_args, details["toolchain"])
+        command = None if args.probe_only else scons_command(cleaned_scons_args, details["toolchain"])
         receipt["scons_command"] = command
-        print("GODOT_WINDOWS_TOOLCHAIN " + json.dumps(receipt, sort_keys=True))
+        print("GODOT_WINDOWS_TOOLCHAIN " + json.dumps(receipt, sort_keys=True), flush=True)
         write_receipt(args.receipt, receipt)
         if args.probe_only:
             return 0
