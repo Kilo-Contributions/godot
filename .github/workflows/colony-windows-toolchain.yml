@@ -65,6 +65,11 @@ jobs:
           python-version: '3.x'
           python-arch: 'x64'
           scons-version: '4.10.1'
+      - name: Install Godot D3D12 build dependencies
+        shell: pwsh
+        run: |
+          python misc/scripts/install_d3d12_sdk_windows.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build dev editor through validated MSVC launcher
         shell: pwsh
         run: |
