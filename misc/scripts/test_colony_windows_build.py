@@ -1,16 +1,16 @@
 """Pure regression tests for colony_windows_build.py; no compiler installation required."""
+
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 from pathlib import Path
-import sys
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "colony_windows_build.py"
 spec = importlib.util.spec_from_file_location("colony_windows_build", SCRIPT)
-mod = importlib.util.module_from_spec(spec)
+assert spec is not None
 assert spec.loader is not None
+mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
 
