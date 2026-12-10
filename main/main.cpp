@@ -575,10 +575,8 @@ static bool _verify_json_run(const String &p_output_path) {
 		return project_settings->get_setting_with_override(p_name);
 	};
 	auto effective_setting_or = [project_settings](const StringName &p_name, const Variant &p_default) -> Variant {
-		if (!project_settings->has_setting(p_name)) {
-			return p_default;
-		}
-		return project_settings->get_setting_with_override(p_name);
+		Variant resolved = project_settings->get_setting_with_override(p_name);
+		return resolved.get_type() == Variant::NIL ? p_default : resolved;
 	};
 
 	Dictionary project_info;
