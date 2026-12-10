@@ -5,10 +5,22 @@ on:
       - 'colony/4.7.1/runtime-inspection'
     paths:
       - 'main/main.cpp'
+      - 'misc/scripts/colony_scene_inspect.gd'
+      - 'misc/scripts/colony_scene_inspect.md'
+      - 'misc/scripts/test_colony_scene_inspect.py'
+      - 'misc/scripts/colony_runtime_inspect.gd'
+      - 'misc/scripts/colony_runtime_inspect.md'
+      - 'misc/scripts/test_colony_runtime_inspect.py'
       - '.github/workflows/colony-verify-json.yml'
   pull_request:
     paths:
       - 'main/main.cpp'
+      - 'misc/scripts/colony_scene_inspect.gd'
+      - 'misc/scripts/colony_scene_inspect.md'
+      - 'misc/scripts/test_colony_scene_inspect.py'
+      - 'misc/scripts/colony_runtime_inspect.gd'
+      - 'misc/scripts/colony_runtime_inspect.md'
+      - 'misc/scripts/test_colony_runtime_inspect.py'
       - '.github/workflows/colony-verify-json.yml'
 permissions:
   contents: read
