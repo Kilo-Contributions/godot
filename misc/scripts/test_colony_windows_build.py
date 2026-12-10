@@ -34,7 +34,7 @@ def test_vswhere_candidates_are_deterministic():
 
 
 def test_vsdevcmd_bootstrap_quotes_spaced_path():
-    path = Path(r"C:\\Program Files\\Microsoft Visual Studio\\Common7\\Tools\\VsDevCmd.bat")
+    path = Path(r"C:\Program Files\Microsoft Visual Studio\Common7\Tools\VsDevCmd.bat")
     text = mod.vsdevcmd_script(path)
     assert text.startswith('@call "C:\\Program Files\\Microsoft Visual Studio')
     assert "-arch=x64 -host_arch=x64" in text
