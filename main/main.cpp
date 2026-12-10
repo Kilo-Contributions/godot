@@ -452,6 +452,20 @@ static bool _verify_json_slice_has_error(int p_from, int p_to) {
 	return false;
 }
 
+static String _verify_json_rendering_source_name(OS::RenderingSource p_source) {
+	switch (p_source) {
+		case OS::RENDERING_SOURCE_DEFAULT:
+			return "default";
+		case OS::RENDERING_SOURCE_PROJECT_SETTING:
+			return "project_setting";
+		case OS::RENDERING_SOURCE_COMMANDLINE:
+			return "command_line";
+		case OS::RENDERING_SOURCE_FALLBACK:
+			return "fallback";
+	}
+	return "unknown";
+}
+
 static bool _verify_json_run(const String &p_output_path) {
 	_verify_json_errors.clear();
 	_verify_json_error_handler.errfunc = _verify_json_error_handler_func;
@@ -563,6 +577,7 @@ static bool _verify_json_run(const String &p_output_path) {
 	project_info["features"] = ProjectSettings::get_singleton()->get_setting("application/config/features");
 	project_info["settings_scope"] = "effective_project_defaults";
 	project_info["explicit_declaration_proof"] = false;
+	project_info["runtime_selection_proof"] = true;
 	project_info["runtime_device_proof"] = false;
 
 	Dictionary display_info;
@@ -588,7 +603,10 @@ static bool _verify_json_run(const String &p_output_path) {
 	rendering_info["driver_windows"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/driver.windows");
 	rendering_info["driver_linuxbsd"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/driver.linuxbsd");
 	rendering_info["driver_macos"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/driver.macos");
+	rendering_info["gl_compatibility_driver"] = ProjectSettings::get_singleton()->get_setting("rendering/gl_compatibility/driver");
 	rendering_info["fallback_to_vulkan"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/fallback_to_vulkan");
+	rendering_info["fallback_to_d3d12"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/fallback_to_d3d12");
+	rendering_info["fallback_to_opengl3"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/fallback_to_opengl3");
 	rendering_info["pipeline_cache"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/pipeline_cache/enable");
 	rendering_info["shader_cache"] = ProjectSettings::get_singleton()->get_setting("rendering/shader_compiler/shader_cache/enabled");
 	rendering_info["shader_cache_zstd"] = ProjectSettings::get_singleton()->get_setting("rendering/shader_compiler/shader_cache/use_zstd_compression");
@@ -602,6 +620,15 @@ static bool _verify_json_run(const String &p_output_path) {
 	rendering_info["anisotropic_filtering_level"] = ProjectSettings::get_singleton()->get_setting("rendering/textures/default_filters/anisotropic_filtering_level");
 	rendering_info["directional_shadow_size"] = ProjectSettings::get_singleton()->get_setting("rendering/lights_and_shadows/directional_shadow/size");
 	rendering_info["soft_shadow_filter_quality"] = ProjectSettings::get_singleton()->get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality");
+
+	Dictionary runtime_rendering_info;
+	runtime_rendering_info["method"] = OS::get_singleton()->get_current_rendering_method();
+	runtime_rendering_info["method_source"] = _verify_json_rendering_source_name(OS::get_singleton()->get_current_rendering_method_source());
+	runtime_rendering_info["driver"] = OS::get_singleton()->get_current_rendering_driver_name();
+	runtime_rendering_info["driver_source"] = _verify_json_rendering_source_name(OS::get_singleton()->get_current_rendering_driver_name_source());
+	runtime_rendering_info["gles_over_gl"] = OS::get_singleton()->get_gles_over_gl();
+	runtime_rendering_info["proof_scope"] = "startup_selection_not_gpu_device_qualification";
+	rendering_info["runtime"] = runtime_rendering_info;
 	project_info["rendering"] = rendering_info;
 
 	const int64_t unix_time = (int64_t)Time::get_singleton()->get_unix_time_from_system();
