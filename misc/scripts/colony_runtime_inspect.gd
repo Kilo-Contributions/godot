@@ -85,11 +85,12 @@ func _inspect() -> void:
 	var animation_players := 0
 	var skeletons := 0
 	var navigation_regions := 0
-	var truncated := false
+	var traversal_truncated := false
+	var sample_truncated := false
 
 	while not queue.is_empty():
 		if traversed >= MAX_TRAVERSED_NODES:
-			truncated = true
+			traversal_truncated = true
 			break
 		var node := queue.pop_back()
 		traversed += 1
@@ -111,7 +112,7 @@ func _inspect() -> void:
 				"group_count": node_groups.size(),
 			})
 		elif sampled.size() == MAX_SAMPLED_NODES:
-			truncated = true
+			sample_truncated = true
 
 		if node is MeshInstance3D:
 			mesh_instances += 1
@@ -207,7 +208,9 @@ func _inspect() -> void:
 			"max_sampled_nodes": MAX_SAMPLED_NODES,
 			"max_warmup_frames": MAX_WARMUP_FRAMES,
 		},
-		"truncated": truncated,
+		"sample_truncated": sample_truncated,
+		"traversal_truncated": traversal_truncated,
+		"truncated": traversal_truncated,
 		"runtime_proof": true,
 	}
 
@@ -222,4 +225,4 @@ func _inspect() -> void:
 	var write_error := file.get_error()
 	file.close()
 	instance.queue_free()
-	quit(0 if write_error == OK and traversed > 0 and report["source_unchanged"] and not truncated else 1)
+	quit(0 if write_error == OK and traversed > 0 and report["source_unchanged"] and not traversal_truncated else 1)
