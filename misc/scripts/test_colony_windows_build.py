@@ -30,8 +30,13 @@ def test_env_value_is_case_insensitive():
 
 def test_scons_selection_overrides_are_rejected():
     for arg in (
-        "platform=linuxbsd", "use_mingw=no", "mingw_prefix=C:\\other",
-        "arch=x86_32", "msvc_version=14.3", "mssdk_version=10.0", "use_llvm=yes",
+        "platform=linuxbsd",
+        "use_mingw=no",
+        "mingw_prefix=C:\\other",
+        "arch=x86_32",
+        "msvc_version=14.3",
+        "mssdk_version=10.0",
+        "use_llvm=yes",
     ):
         try:
             mod.validate_scons_args(["target=editor", arg])
@@ -39,19 +44,19 @@ def test_scons_selection_overrides_are_rejected():
             pass
         else:
             raise AssertionError(f"selection override was accepted: {arg}")
-    assert mod.validate_scons_args(["--", "target=editor", "dev_build=yes"]) == [
-        "target=editor", "dev_build=yes"
-    ]
+    assert mod.validate_scons_args(["--", "target=editor", "dev_build=yes"]) == ["target=editor", "dev_build=yes"]
 
 
 def test_mingw_target_must_be_x86_64_windows(monkeypatch):
     monkeypatch.setattr(
-        mod.subprocess, "run",
+        mod.subprocess,
+        "run",
         lambda *a, **k: SimpleNamespace(returncode=0, stdout="x86_64-w64-mingw32\n"),
     )
     assert mod.validate_mingw_target("gcc.exe", {"PATH": ""}) == "x86_64-w64-mingw32"
     monkeypatch.setattr(
-        mod.subprocess, "run",
+        mod.subprocess,
+        "run",
         lambda *a, **k: SimpleNamespace(returncode=0, stdout="i686-w64-mingw32\n"),
     )
     try:
