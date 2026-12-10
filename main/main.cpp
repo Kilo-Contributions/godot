@@ -638,7 +638,6 @@ static bool _verify_json_run(const String &p_output_path) {
 	rendering_info["roughness_limiter_limit"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/screen_space_roughness_limiter/limit");
 	rendering_info["fsr_sharpness"] = ProjectSettings::get_singleton()->get_setting("rendering/scaling_3d/fsr_sharpness");
 	rendering_info["shader_cache_strip_debug_release"] = ProjectSettings::get_singleton()->get_setting("rendering/shader_compiler/shader_cache/strip_debug.release");
-	rendering_info["positional_shadow_filter_quality"] = ProjectSettings::get_singleton()->get_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality");
 	rendering_info["volumetric_fog_volume_size"] = ProjectSettings::get_singleton()->get_setting("rendering/environment/volumetric_fog/volume_size");
 	rendering_info["volumetric_fog_volume_depth"] = ProjectSettings::get_singleton()->get_setting("rendering/environment/volumetric_fog/volume_depth");
 
