@@ -443,6 +443,15 @@ static Array _verify_json_error_slice(int p_from, int p_to) {
 	return arr;
 }
 
+static bool _verify_json_slice_has_error(int p_from, int p_to) {
+	for (int i = p_from; i < p_to && i < _verify_json_errors.size(); i++) {
+		if (_verify_json_errors[i].type != "warning") {
+			return true;
+		}
+	}
+	return false;
+}
+
 static bool _verify_json_run(const String &p_output_path) {
 	_verify_json_errors.clear();
 	_verify_json_error_handler.errfunc = _verify_json_error_handler_func;
@@ -472,7 +481,7 @@ static bool _verify_json_run(const String &p_output_path) {
 	for (const String &path : script_paths) {
 		int err_from = _verify_json_errors.size();
 		Ref<Script> script_res = ResourceLoader::load(path);
-		bool passed = script_res.is_valid() && script_res->is_valid();
+		bool passed = script_res.is_valid() && script_res->is_valid() && !_verify_json_slice_has_error(err_from, _verify_json_errors.size());
 		Dictionary entry;
 		entry["kind"] = "script";
 		entry["path"] = path;
@@ -488,7 +497,7 @@ static bool _verify_json_run(const String &p_output_path) {
 	for (const String &path : scene_paths) {
 		int err_from = _verify_json_errors.size();
 		Ref<Resource> res = ResourceLoader::load(path);
-		bool passed = res.is_valid();
+		bool passed = res.is_valid() && !_verify_json_slice_has_error(err_from, _verify_json_errors.size());
 		Dictionary entry;
 		entry["kind"] = "scene";
 		entry["path"] = path;
@@ -550,12 +559,12 @@ static bool _verify_json_run(const String &p_output_path) {
 	project_info["name"] = ProjectSettings::get_singleton()->get_setting("application/config/name");
 	project_info["path"] = ProjectSettings::get_singleton()->get_resource_path();
 
-	const int64_t unix_time = Time::get_singleton()->get_unix_time_from_system();
+	const int64_t unix_time = (int64_t)Time::get_singleton()->get_unix_time_from_system();
 
 	Dictionary doc;
 	doc["tool"] = "godot-verify-json";
 	doc["format_version"] = 1;
-	doc["generated_at"] = Time::get_singleton()->get_datetime_string_from_unix_time(unix_time, true);
+	doc["generated_at"] = Time::get_singleton()->get_datetime_string_from_unix_time(unix_time);
 	doc["unix_time"] = unix_time;
 	doc["engine"] = engine_info;
 	doc["colony"] = colony_info;
