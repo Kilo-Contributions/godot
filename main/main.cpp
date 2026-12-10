@@ -574,6 +574,8 @@ static bool _verify_json_run(const String &p_output_path) {
 	physics_info["ticks_per_second"] = ProjectSettings::get_singleton()->get_setting("physics/common/physics_ticks_per_second");
 	physics_info["interpolation"] = ProjectSettings::get_singleton()->get_setting("physics/common/physics_interpolation");
 	physics_info["max_steps_per_frame"] = ProjectSettings::get_singleton()->get_setting("physics/common/max_physics_steps_per_frame");
+	physics_info["jolt_velocity_steps"] = ProjectSettings::get_singleton()->get_setting("physics/jolt_physics_3d/simulation/velocity_steps");
+	physics_info["jolt_position_steps"] = ProjectSettings::get_singleton()->get_setting("physics/jolt_physics_3d/simulation/position_steps");
 	project_info["physics"] = physics_info;
 
 	Dictionary rendering_info;
@@ -591,6 +593,12 @@ static bool _verify_json_run(const String &p_output_path) {
 	rendering_info["debanding"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/quality/use_debanding");
 	rendering_info["roughness_limiter"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/screen_space_roughness_limiter/enabled");
 	rendering_info["occlusion_culling"] = ProjectSettings::get_singleton()->get_setting("rendering/occlusion_culling/use_occlusion_culling");
+	rendering_info["scaling_mode"] = ProjectSettings::get_singleton()->get_setting("rendering/scaling_3d/mode");
+	rendering_info["scaling_scale"] = ProjectSettings::get_singleton()->get_setting("rendering/scaling_3d/scale");
+	rendering_info["taa"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/quality/use_taa");
+	rendering_info["anisotropic_filtering_level"] = ProjectSettings::get_singleton()->get_setting("rendering/textures/default_filters/anisotropic_filtering_level");
+	rendering_info["directional_shadow_size"] = ProjectSettings::get_singleton()->get_setting("rendering/lights_and_shadows/directional_shadow/size");
+	rendering_info["soft_shadow_filter_quality"] = ProjectSettings::get_singleton()->get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality");
 	project_info["rendering"] = rendering_info;
 
 	const int64_t unix_time = (int64_t)Time::get_singleton()->get_unix_time_from_system();
