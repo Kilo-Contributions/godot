@@ -33,6 +33,15 @@ def test_vswhere_candidates_are_deterministic():
     assert len(rows) == len(set(rows))
 
 
+def test_vsdevcmd_bootstrap_quotes_spaced_path():
+    path = Path(r"C:\\Program Files\\Microsoft Visual Studio\\Common7\\Tools\\VsDevCmd.bat")
+    text = mod.vsdevcmd_script(path)
+    assert text.startswith('@call "C:\\Program Files\\Microsoft Visual Studio')
+    assert "-arch=x64 -host_arch=x64" in text
+    assert "errorlevel 1" in text
+    assert text.endswith("@set\r\n")
+
+
 def test_mingw_prefix_compiler_selection(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
