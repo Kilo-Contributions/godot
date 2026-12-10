@@ -14,8 +14,13 @@ from pathlib import Path
 
 SCHEMA = "colony.godot-windows-toolchain/v1"
 RESERVED_SCONS_KEYS = frozenset({
-    "platform", "use_mingw", "mingw_prefix", "arch",
-    "msvc_version", "mssdk_version", "use_llvm",
+    "platform",
+    "use_mingw",
+    "mingw_prefix",
+    "arch",
+    "msvc_version",
+    "mssdk_version",
+    "use_llvm",
 })
 
 
@@ -54,9 +59,7 @@ def validate_scons_args(args: list[str]) -> list[str]:
             conflicts.append(key)
     if conflicts:
         names = ", ".join(sorted(set(conflicts)))
-        raise ToolchainError(
-            "SCons arguments may not override validated toolchain selection: " + names
-        )
+        raise ToolchainError("SCons arguments may not override validated toolchain selection: " + names)
     return cleaned
 
 
@@ -102,9 +105,7 @@ def scons_msvc_probe(env: dict[str, str]) -> tuple[bool, str]:
     completed = subprocess.run(command, capture_output=True, text=True, timeout=20, env=env)
     if completed.returncode != 0:
         detail = (completed.stderr.strip() or completed.stdout.strip())[-1200:]
-        raise ToolchainError(
-            "SCons MSVC predicate probe failed" + (f": {detail}" if detail else "")
-        )
+        raise ToolchainError("SCons MSVC predicate probe failed" + (f": {detail}" if detail else ""))
     rows = [row.strip() for row in completed.stdout.splitlines() if row.strip()]
     if len(rows) < 2:
         raise ToolchainError(f"SCons MSVC predicate returned malformed output: {completed.stdout!r}")
@@ -147,31 +148,27 @@ def discover_msvc(base_env: dict[str, str] | None = None) -> tuple[dict[str, str
             bootstrap_path = Path(bootstrap.name)
         loaded = subprocess.run(
             ["cmd.exe", "/d", "/c", str(bootstrap_path)],
-            capture_output=True, text=True, timeout=45, env=base_env,
+            capture_output=True,
+            text=True,
+            timeout=45,
+            env=base_env,
         )
     finally:
         if bootstrap_path is not None:
             bootstrap_path.unlink(missing_ok=True)
     if loaded.returncode != 0:
         detail = (loaded.stderr.strip() or loaded.stdout.strip())[-1200:]
-        raise ToolchainError(
-            "VsDevCmd failed to initialize MSVC"
-            + (f": {detail}" if detail else "")
-        )
+        raise ToolchainError("VsDevCmd failed to initialize MSVC" + (f": {detail}" if detail else ""))
     env = parse_env_dump(loaded.stdout)
     cl = shutil.which("cl.exe", path=env_value(env, "PATH"))
     if not cl:
         raise ToolchainError("VsDevCmd completed but cl.exe is not on PATH")
     target = env_value(env, "VSCMD_ARG_TGT_ARCH").strip().lower()
     if target not in {"x64", "amd64", "x86_64"}:
-        raise ToolchainError(
-            f"VsDevCmd did not select an x64 target (VSCMD_ARG_TGT_ARCH={target!r})"
-        )
+        raise ToolchainError(f"VsDevCmd did not select an x64 target (VSCMD_ARG_TGT_ARCH={target!r})")
     scons_detected, scons_version = scons_msvc_probe(env)
     if not scons_detected:
-        raise ToolchainError(
-            f"SCons {scons_version} cannot detect Visual Studio even though cl.exe is present at {cl}"
-        )
+        raise ToolchainError(f"SCons {scons_version} cannot detect Visual Studio even though cl.exe is present at {cl}")
     return env, {
         "toolchain": "msvc",
         "discovery": "vswhere+VsDevCmd+SCons.msvc_exists",
@@ -203,7 +200,10 @@ def validate_mingw_target(compiler: str, env: dict[str, str]) -> str:
     try:
         probe = subprocess.run(
             [compiler, "-dumpmachine"],
-            capture_output=True, text=True, timeout=15, env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            env=env,
         )
     except OSError as exc:
         raise ToolchainError(f"cannot execute MinGW compiler: {exc}") from exc
@@ -211,9 +211,7 @@ def validate_mingw_target(compiler: str, env: dict[str, str]) -> str:
     if probe.returncode != 0 or not target:
         raise ToolchainError("MinGW compiler did not report a target triple")
     if not (target.startswith("x86_64-") and "mingw32" in target):
-        raise ToolchainError(
-            f"MinGW compiler target is not x86_64-w64-mingw32 compatible: {target!r}"
-        )
+        raise ToolchainError(f"MinGW compiler target is not x86_64-w64-mingw32 compatible: {target!r}")
     return target
 
 
@@ -312,12 +310,17 @@ def main(argv=None) -> int:
             "probe_only": bool(args.probe_only),
             "attestation": False,
         }
-        command = None if args.probe_only else scons_command(cleaned_scons_args, details["toolchain"])
+        toolchain_name = details.get("toolchain")
+        if not isinstance(toolchain_name, str):
+            raise ToolchainError("selected toolchain receipt is missing a string toolchain name")
+        command = None if args.probe_only else scons_command(cleaned_scons_args, toolchain_name)
         receipt["scons_command"] = command
         print("GODOT_WINDOWS_TOOLCHAIN " + json.dumps(receipt, sort_keys=True), flush=True)
         write_receipt(args.receipt, receipt)
         if args.probe_only:
             return 0
+        if command is None:
+            raise ToolchainError("internal error: SCons command missing outside probe-only mode")
         completed = subprocess.run(command, cwd=Path(__file__).resolve().parents[2], env=env)
         return completed.returncode
     except ToolchainError as exc:
