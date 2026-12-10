@@ -108,8 +108,8 @@ func _inspect() -> void:
 			break
 		var node := queue.pop_back()
 		traversed += 1
-		var class_name := node.get_class()
-		type_counts[class_name] = int(type_counts.get(class_name, 0)) + 1
+		var node_class := node.get_class()
+		type_counts[node_class] = int(type_counts.get(node_class, 0)) + 1
 		var script_path := ""
 		var script := node.get_script()
 		if script is Resource:
@@ -121,7 +121,7 @@ func _inspect() -> void:
 		if sampled.size() < MAX_SAMPLED_NODES:
 			sampled.append({
 				"path": String(instance.get_path_to(node)),
-				"type": class_name,
+				"type": node_class,
 				"script": script_path,
 				"group_count": node_groups.size(),
 			})
