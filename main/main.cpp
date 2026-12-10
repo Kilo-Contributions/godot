@@ -561,6 +561,9 @@ static bool _verify_json_run(const String &p_output_path) {
 	project_info["path"] = ProjectSettings::get_singleton()->get_resource_path();
 	project_info["main_scene"] = ProjectSettings::get_singleton()->get_setting("application/run/main_scene");
 	project_info["features"] = ProjectSettings::get_singleton()->get_setting("application/config/features");
+	project_info["settings_scope"] = "effective_project_defaults";
+	project_info["explicit_declaration_proof"] = false;
+	project_info["runtime_device_proof"] = false;
 
 	Dictionary display_info;
 	display_info["viewport_width"] = ProjectSettings::get_singleton()->get_setting("display/window/size/viewport_width");
