@@ -80,7 +80,17 @@ func _run() -> void:
 		return
 	var start = Vector3(-4, 0.75, 0)
 	var goal = Vector3(4, 0, 0)
-	var path = NavigationServer3D.map_get_path(map, start, goal, true)
+	var path = PackedVector3Array()
+	# The map can have an earlier iteration before the new region is committed.
+	# Await actual route availability rather than a merely nonzero iteration ID.
+	var nav_deadline = Time.get_ticks_msec() + 5000
+	while Time.get_ticks_msec() < nav_deadline:
+		path = NavigationServer3D.map_get_path(map, start, goal, true)
+		if not path.is_empty():
+			break
+		await physics_frame
+		await process_frame
+	print("MAP_DIAGNOSTIC regions=", NavigationServer3D.map_get_regions(map).size(), " iteration=", NavigationServer3D.map_get_iteration_id(map), " start=", NavigationServer3D.map_get_closest_point(map, start), " goal=", NavigationServer3D.map_get_closest_point(map, goal))
 	var detour = 0.0
 	for point in path:
 		detour = maxf(detour, absf(point.z))
