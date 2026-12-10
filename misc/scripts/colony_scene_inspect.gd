@@ -30,7 +30,7 @@ func _inspect() -> void:
 		printerr("Cannot fingerprint saved scene")
 		quit(1)
 		return
-	var packed = ResourceLoader.load(path, "PackedScene") as PackedScene
+	var packed = ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 	if packed == null:
 		printerr("Scene could not be loaded")
 		quit(1)
