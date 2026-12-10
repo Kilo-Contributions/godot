@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
 SCHEMA = "colony.godot-windows-toolchain/v1"
 
@@ -60,6 +61,14 @@ def find_vswhere(env: dict[str, str] | None = None) -> Path | None:
     return next((p for p in vswhere_candidates(env) if p.is_file()), None)
 
 
+def vsdevcmd_script(devcmd: Path) -> str:
+    return (
+        f'@call "{devcmd}" -no_logo -arch=x64 -host_arch=x64\r\n'
+        '@if errorlevel 1 exit /b %errorlevel%\r\n'
+        '@set\r\n'
+    )
+
+
 def discover_msvc(base_env: dict[str, str] | None = None) -> tuple[dict[str, str], dict] | None:
     base_env = dict(os.environ if base_env is None else base_env)
     vswhere = find_vswhere(base_env)
@@ -77,13 +86,26 @@ def discover_msvc(base_env: dict[str, str] | None = None) -> tuple[dict[str, str
     devcmd = Path(install) / "Common7" / "Tools" / "VsDevCmd.bat"
     if not devcmd.is_file():
         return None
-    command = f'call "{devcmd}" -no_logo -arch=x64 -host_arch=x64 && set'
-    loaded = subprocess.run(
-        ["cmd.exe", "/d", "/s", "/c", command],
-        capture_output=True, text=True, timeout=45, env=base_env,
-    )
+    bootstrap_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".cmd", delete=False, encoding="utf-8", newline=""
+        ) as bootstrap:
+            bootstrap.write(vsdevcmd_script(devcmd))
+            bootstrap_path = Path(bootstrap.name)
+        loaded = subprocess.run(
+            ["cmd.exe", "/d", "/c", str(bootstrap_path)],
+            capture_output=True, text=True, timeout=45, env=base_env,
+        )
+    finally:
+        if bootstrap_path is not None:
+            bootstrap_path.unlink(missing_ok=True)
     if loaded.returncode != 0:
-        raise ToolchainError("VsDevCmd failed to initialize MSVC")
+        detail = (loaded.stderr.strip() or loaded.stdout.strip())[-1200:]
+        raise ToolchainError(
+            "VsDevCmd failed to initialize MSVC"
+            + (f": {detail}" if detail else "")
+        )
     env = parse_env_dump(loaded.stdout)
     cl = shutil.which("cl.exe", path=env_value(env, "PATH"))
     if not cl:
