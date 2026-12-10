@@ -583,6 +583,9 @@ static bool _verify_json_run(const String &p_output_path) {
 	Dictionary display_info;
 	display_info["viewport_width"] = ProjectSettings::get_singleton()->get_setting("display/window/size/viewport_width");
 	display_info["viewport_height"] = ProjectSettings::get_singleton()->get_setting("display/window/size/viewport_height");
+	display_info["window_width_override"] = ProjectSettings::get_singleton()->get_setting("display/window/size/window_width_override");
+	display_info["window_height_override"] = ProjectSettings::get_singleton()->get_setting("display/window/size/window_height_override");
+	display_info["window_mode"] = ProjectSettings::get_singleton()->get_setting("display/window/size/mode");
 	display_info["stretch_mode"] = ProjectSettings::get_singleton()->get_setting("display/window/stretch/mode");
 	display_info["stretch_aspect"] = ProjectSettings::get_singleton()->get_setting("display/window/stretch/aspect");
 	project_info["display"] = display_info;
@@ -594,7 +597,16 @@ static bool _verify_json_run(const String &p_output_path) {
 	physics_info["max_steps_per_frame"] = ProjectSettings::get_singleton()->get_setting("physics/common/max_physics_steps_per_frame");
 	physics_info["jolt_velocity_steps"] = ProjectSettings::get_singleton()->get_setting("physics/jolt_physics_3d/simulation/velocity_steps");
 	physics_info["jolt_position_steps"] = ProjectSettings::get_singleton()->get_setting("physics/jolt_physics_3d/simulation/position_steps");
+	physics_info["run_on_separate_thread"] = ProjectSettings::get_singleton()->get_setting("physics/3d/run_on_separate_thread");
 	project_info["physics"] = physics_info;
+
+	Dictionary navigation_info;
+	navigation_info["baking_multiple_threads"] = ProjectSettings::get_singleton()->get_setting("navigation/baking/thread_model/baking_use_multiple_threads");
+	navigation_info["baking_high_priority_threads"] = ProjectSettings::get_singleton()->get_setting("navigation/baking/thread_model/baking_use_high_priority_threads");
+	navigation_info["pathfinding_max_threads"] = ProjectSettings::get_singleton()->get_setting("navigation/pathfinding/max_threads");
+	navigation_info["map_async_iterations"] = ProjectSettings::get_singleton()->get_setting("navigation/world/map_use_async_iterations");
+	navigation_info["region_async_iterations"] = ProjectSettings::get_singleton()->get_setting("navigation/world/region_use_async_iterations");
+	project_info["navigation"] = navigation_info;
 
 	Dictionary rendering_info;
 	rendering_info["method"] = ProjectSettings::get_singleton()->get_setting("rendering/renderer/rendering_method");
@@ -620,6 +632,15 @@ static bool _verify_json_run(const String &p_output_path) {
 	rendering_info["anisotropic_filtering_level"] = ProjectSettings::get_singleton()->get_setting("rendering/textures/default_filters/anisotropic_filtering_level");
 	rendering_info["directional_shadow_size"] = ProjectSettings::get_singleton()->get_setting("rendering/lights_and_shadows/directional_shadow/size");
 	rendering_info["soft_shadow_filter_quality"] = ProjectSettings::get_singleton()->get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality");
+	rendering_info["positional_soft_shadow_filter_quality"] = ProjectSettings::get_singleton()->get_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality");
+	rendering_info["screen_space_aa"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/quality/screen_space_aa");
+	rendering_info["roughness_limiter_amount"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/screen_space_roughness_limiter/amount");
+	rendering_info["roughness_limiter_limit"] = ProjectSettings::get_singleton()->get_setting("rendering/anti_aliasing/screen_space_roughness_limiter/limit");
+	rendering_info["fsr_sharpness"] = ProjectSettings::get_singleton()->get_setting("rendering/scaling_3d/fsr_sharpness");
+	rendering_info["shader_cache_strip_debug_release"] = ProjectSettings::get_singleton()->get_setting("rendering/shader_compiler/shader_cache/strip_debug.release");
+	rendering_info["positional_shadow_filter_quality"] = ProjectSettings::get_singleton()->get_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality");
+	rendering_info["volumetric_fog_volume_size"] = ProjectSettings::get_singleton()->get_setting("rendering/environment/volumetric_fog/volume_size");
+	rendering_info["volumetric_fog_volume_depth"] = ProjectSettings::get_singleton()->get_setting("rendering/environment/volumetric_fog/volume_depth");
 
 	Dictionary runtime_rendering_info;
 	runtime_rendering_info["method"] = OS::get_singleton()->get_current_rendering_method();
@@ -630,6 +651,10 @@ static bool _verify_json_run(const String &p_output_path) {
 	runtime_rendering_info["proof_scope"] = "startup_selection_not_gpu_device_qualification";
 	rendering_info["runtime"] = runtime_rendering_info;
 	project_info["rendering"] = rendering_info;
+
+	Dictionary authoring_info;
+	authoring_info["blender_import_enabled"] = ProjectSettings::get_singleton()->get_setting("filesystem/import/blender/enabled");
+	project_info["authoring"] = authoring_info;
 
 	const int64_t unix_time = (int64_t)Time::get_singleton()->get_unix_time_from_system();
 
