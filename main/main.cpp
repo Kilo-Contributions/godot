@@ -574,6 +574,12 @@ static bool _verify_json_run(const String &p_output_path) {
 	auto effective_setting = [project_settings](const StringName &p_name) -> Variant {
 		return project_settings->get_setting_with_override(p_name);
 	};
+	auto effective_setting_or = [project_settings](const StringName &p_name, const Variant &p_default) -> Variant {
+		if (!project_settings->has_setting(p_name)) {
+			return p_default;
+		}
+		return project_settings->get_setting_with_override(p_name);
+	};
 
 	Dictionary project_info;
 	project_info["name"] = effective_setting("application/config/name");
@@ -599,7 +605,7 @@ static bool _verify_json_run(const String &p_output_path) {
 	Dictionary physics_info;
 	physics_info["engine_3d"] = effective_setting("physics/3d/physics_engine");
 	physics_info["ticks_per_second"] = effective_setting("physics/common/physics_ticks_per_second");
-	physics_info["interpolation"] = effective_setting("physics/common/physics_interpolation");
+	physics_info["interpolation"] = effective_setting_or("physics/common/physics_interpolation", false);
 	physics_info["max_steps_per_frame"] = effective_setting("physics/common/max_physics_steps_per_frame");
 	physics_info["jolt_velocity_steps"] = effective_setting("physics/jolt_physics_3d/simulation/velocity_steps");
 	physics_info["jolt_position_steps"] = effective_setting("physics/jolt_physics_3d/simulation/position_steps");
@@ -635,16 +641,16 @@ static bool _verify_json_run(const String &p_output_path) {
 	rendering_info["msaa_3d"] = effective_setting("rendering/anti_aliasing/quality/msaa_3d");
 	rendering_info["debanding"] = effective_setting("rendering/anti_aliasing/quality/use_debanding");
 	rendering_info["roughness_limiter"] = effective_setting("rendering/anti_aliasing/screen_space_roughness_limiter/enabled");
-	rendering_info["occlusion_culling"] = effective_setting("rendering/occlusion_culling/use_occlusion_culling");
+	rendering_info["occlusion_culling"] = effective_setting_or("rendering/occlusion_culling/use_occlusion_culling", false);
 	rendering_info["scaling_mode"] = effective_setting("rendering/scaling_3d/mode");
 	rendering_info["scaling_scale"] = effective_setting("rendering/scaling_3d/scale");
-	rendering_info["taa"] = effective_setting("rendering/anti_aliasing/quality/use_taa");
+	rendering_info["taa"] = effective_setting_or("rendering/anti_aliasing/quality/use_taa", false);
 	rendering_info["anisotropic_filtering_level"] = effective_setting("rendering/textures/default_filters/anisotropic_filtering_level");
 	rendering_info["directional_shadow_size"] = effective_setting("rendering/lights_and_shadows/directional_shadow/size");
 	rendering_info["directional_shadow_size_base"] = project_settings->get_setting("rendering/lights_and_shadows/directional_shadow/size");
 	rendering_info["soft_shadow_filter_quality"] = effective_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality");
 	rendering_info["positional_soft_shadow_filter_quality"] = effective_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality");
-	rendering_info["screen_space_aa"] = effective_setting("rendering/anti_aliasing/quality/screen_space_aa");
+	rendering_info["screen_space_aa"] = effective_setting_or("rendering/anti_aliasing/quality/screen_space_aa", 0);
 	rendering_info["roughness_limiter_amount"] = effective_setting("rendering/anti_aliasing/screen_space_roughness_limiter/amount");
 	rendering_info["roughness_limiter_limit"] = effective_setting("rendering/anti_aliasing/screen_space_roughness_limiter/limit");
 	rendering_info["fsr_sharpness"] = effective_setting("rendering/scaling_3d/fsr_sharpness");
