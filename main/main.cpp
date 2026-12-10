@@ -559,6 +559,26 @@ static bool _verify_json_run(const String &p_output_path) {
 	project_info["name"] = ProjectSettings::get_singleton()->get_setting("application/config/name");
 	project_info["path"] = ProjectSettings::get_singleton()->get_resource_path();
 
+	// Report project-data readiness without weakening verification semantics.
+	// A fresh worktree can legitimately lack generated import and global-script
+	// caches; consumers can use these booleans to distinguish that environment
+	// from a warm, imported checkout while every parse/load error still fails.
+	const String project_data_path = ProjectSettings::get_singleton()->get_project_data_path();
+	const String imported_files_path = ProjectSettings::get_singleton()->get_imported_files_path();
+	const String global_class_cache_path = ProjectSettings::get_singleton()->get_global_class_list_path();
+	const bool project_data_present = DirAccess::open(project_data_path).is_valid();
+	const bool imported_files_present = DirAccess::open(imported_files_path).is_valid();
+	const bool global_class_cache_present = FileAccess::exists(global_class_cache_path);
+
+	Dictionary verification_context;
+	verification_context["project_data_present"] = project_data_present;
+	verification_context["imported_files_present"] = imported_files_present;
+	verification_context["global_script_class_cache_present"] = global_class_cache_present;
+	verification_context["project_data_path"] = project_data_path;
+	verification_context["imported_files_path"] = imported_files_path;
+	verification_context["global_script_class_cache_path"] = global_class_cache_path;
+	verification_context["cold_checkout"] = !project_data_present;
+
 	const int64_t unix_time = (int64_t)Time::get_singleton()->get_unix_time_from_system();
 
 	Dictionary doc;
@@ -569,6 +589,7 @@ static bool _verify_json_run(const String &p_output_path) {
 	doc["engine"] = engine_info;
 	doc["colony"] = colony_info;
 	doc["project"] = project_info;
+	doc["verification_context"] = verification_context;
 	doc["summary"] = summary;
 	doc["tests"] = tests;
 	doc["scenes"] = scenes;
