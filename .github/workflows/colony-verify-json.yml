@@ -66,6 +66,8 @@ jobs:
           renderer/rendering_method.mobile="mobile"
           renderer/rendering_method.web="gl_compatibility"
           occlusion_culling/use_occlusion_culling=true
+          lights_and_shadows/directional_shadow/size=4096
+          lights_and_shadows/directional_shadow/size.linuxbsd=2048
           EOF
           cat > "$root/main.gd" <<'EOF'
           extends Node
@@ -88,14 +90,23 @@ jobs:
           assert p['name']=='Colony Verify Fixture'
           assert p['main_scene']=='res://main.tscn'
           assert p['settings_scope']=='effective_project_defaults'
+          assert p['feature_overrides_resolved'] is True
           assert p['explicit_declaration_proof'] is False
           assert p['runtime_selection_proof'] is True
           assert p['runtime_device_proof'] is False
           assert p['physics']['engine_3d']=='Jolt Physics'
           assert int(p['physics']['ticks_per_second'])==60
           assert p['physics']['interpolation'] is True
-          assert p['rendering']['method']=='forward_plus'
-          runtime=p['rendering']['runtime']
+          rendering=p['rendering']
+          assert rendering['effective_scope']=='feature_resolved_for_current_process'
+          assert rendering['configured_variant_scope']=='raw_named_project_settings'
+          assert rendering['method']=='forward_plus'
+          assert rendering['method_base']=='forward_plus'
+          assert rendering['method_mobile']=='mobile'
+          # Linux feature override proves the effective receipt is not merely the raw base setting.
+          assert int(rendering['directional_shadow_size'])==2048, rendering
+          assert int(rendering['directional_shadow_size_base'])==4096, rendering
+          runtime=rendering['runtime']
           assert runtime['method']=='gl_compatibility', runtime
           assert runtime['method_source']=='command_line', runtime
           assert runtime['proof_scope']=='startup_selection_not_gpu_device_qualification'
