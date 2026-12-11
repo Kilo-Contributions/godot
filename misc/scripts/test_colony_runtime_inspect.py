@@ -47,7 +47,7 @@ func _ready():
  var area_shape=CollisionShape3D.new();var sphere=SphereShape3D.new();sphere.radius=1.0;area_shape.shape=sphere;area.add_child(area_shape)
  var multi_node=MultiMeshInstance3D.new();multi_node.name="RuntimeMulti";var multi=MultiMesh.new();multi.transform_format=MultiMesh.TRANSFORM_3D;multi.mesh=BoxMesh.new();multi.instance_count=5;multi.visible_instance_count=3;multi.custom_aabb=AABB(Vector3(-4,-1,-4),Vector3(8,4,8));multi_node.multimesh=multi;multi_node.visibility_range_begin=40.0;multi_node.visibility_range_end=125.0;multi_node.visibility_range_begin_margin=7.0;multi_node.visibility_range_end_margin=12.0;multi_node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED;add_child(multi_node)
  var near_only=MeshInstance3D.new();near_only.name="NearOnly";near_only.mesh=BoxMesh.new();near_only.visibility_range_end=80.0;add_child(near_only)
- var far_only=MeshInstance3D.new();far_only.name="FarOnly";far_only.mesh=BoxMesh.new();far_only.visibility_range_begin=120.0;far_only.visibility_range_begin_margin=5.0;add_child(far_only)
+ var far_only=MeshInstance3D.new();far_only.name="FarOnly";far_only.mesh=BoxMesh.new();far_only.visibility_range_begin=70.0;far_only.visibility_range_begin_margin=5.0;add_child(far_only)
  var particles=GPUParticles3D.new();particles.name="RuntimeParticles";particles.amount=8;add_child(particles)
  var anim=AnimationPlayer.new();anim.name="RuntimeAnimation";add_child(anim)
  var anim_tree=AnimationTree.new();anim_tree.name="RuntimeAnimationTree";add_child(anim_tree)
@@ -122,7 +122,7 @@ func _ready():
         assert vis["begin_margin"] == 7.0 and vis["end_margin"] == 12.0
         assert vis["fade_mode"] == 0
         assert profiles["NearOnly"]["begin"] == 0.0 and profiles["NearOnly"]["end"] == 80.0
-        assert profiles["FarOnly"]["begin"] == 120.0 and profiles["FarOnly"]["end"] == 0.0
+        assert profiles["FarOnly"]["begin"] == 70.0 and profiles["FarOnly"]["end"] == 0.0\n        assert profiles["NearOnly"]["cold_end_activation"] == 80.0\n        assert profiles["FarOnly"]["cold_begin_activation"] == 75.0\n        assert report["categories"]["visibility_cold_gap_pairs"] == 0
         assert report["categories"]["lights_3d"] == 1
         assert report["categories"]["cameras_3d"] == 1
         assert report["categories"]["gpu_particles_3d"] == 1
@@ -282,12 +282,82 @@ func _ready():
         }
         print("PASS Camera3D environment context", flush=True)
 
+        # Godot's unset visibility state applies margins inward. A nominal
+        # near/far overlap can therefore still contain a cold-start hole.
+        bad_hlod_script = project / "bad_hlod.gd"
+        bad_hlod_script.write_text(
+            'extends Node3D\nfunc _ready():\n'
+            ' var habitat=Node3D.new();habitat.name="Habitat";add_child(habitat)\n'
+            ' var near=MeshInstance3D.new();near.name="Near";near.mesh=BoxMesh.new();'
+            'near.visibility_range_end=34.0;near.visibility_range_end_margin=5.0;habitat.add_child(near)\n'
+            ' var far=MeshInstance3D.new();far.name="Far";far.mesh=BoxMesh.new();'
+            'far.visibility_range_begin=30.0;far.visibility_range_begin_margin=5.0;habitat.add_child(far)\n'
+            ' var cam=Camera3D.new();cam.name="Camera";add_child(cam)\n'
+            ' var occ=OccluderInstance3D.new();occ.name="Occluder";add_child(occ)\n'
+            ' var env_node=WorldEnvironment.new();env_node.environment=Environment.new();add_child(env_node)\n',
+            encoding="utf-8",
+        )
+        bad_hlod_scene = project / "bad_hlod.tscn"
+        bad_hlod_scene.write_text(
+            '[gd_scene load_steps=2 format=3]\n'
+            '[ext_resource type="Script" path="res://bad_hlod.gd" id="1"]\n'
+            '[node name="BadHLOD" type="Node3D"]\nscript = ExtResource("1")\n',
+            encoding="utf-8",
+        )
+        bad_hlod_output = root / "bad-hlod.json"
+        run("res://bad_hlod.tscn", bad_hlod_output, warmup="2", expected=0)
+        bad_hlod = json.loads(bad_hlod_output.read_text(encoding="utf-8"))
+        bad_codes = {row["code"] for row in bad_hlod["capability_diagnostics"]}
+        assert "hlod_cold_activation_gap" in bad_codes
+        assert bad_hlod["categories"]["visibility_cold_gap_pairs"] == 1
+        bad_profiles = {row["path"]: row for row in bad_hlod["visibility_profiles"]}
+        assert bad_profiles["Habitat/Near"]["cold_end_activation"] == 29.0
+        assert bad_profiles["Habitat/Far"]["cold_begin_activation"] == 35.0
+        gap = next(row for row in bad_hlod["capability_diagnostics"]
+                   if row["code"] == "hlod_cold_activation_gap")
+        assert gap["count"] == 1
+        assert abs(gap["pairs"][0]["gap_m"] - 6.0) < 1e-6
+        print("PASS HLOD cold-start gap diagnosis", flush=True)
+
+        # Corrected 42/30/5 ranges retain hysteresis while overlapping cold
+        # activation thresholds (near <37 m, far >35 m).
+        good_hlod_script = project / "good_hlod.gd"
+        good_hlod_script.write_text(
+            'extends Node3D\nfunc _ready():\n'
+            ' var habitat=Node3D.new();habitat.name="Habitat";add_child(habitat)\n'
+            ' var near=MeshInstance3D.new();near.name="Near";near.mesh=BoxMesh.new();'
+            'near.visibility_range_end=42.0;near.visibility_range_end_margin=5.0;habitat.add_child(near)\n'
+            ' var far=MeshInstance3D.new();far.name="Far";far.mesh=BoxMesh.new();'
+            'far.visibility_range_begin=30.0;far.visibility_range_begin_margin=5.0;habitat.add_child(far)\n'
+            ' var cam=Camera3D.new();cam.name="Camera";add_child(cam)\n'
+            ' var occ=OccluderInstance3D.new();occ.name="Occluder";add_child(occ)\n'
+            ' var env_node=WorldEnvironment.new();env_node.environment=Environment.new();add_child(env_node)\n',
+            encoding="utf-8",
+        )
+        good_hlod_scene = project / "good_hlod.tscn"
+        good_hlod_scene.write_text(
+            '[gd_scene load_steps=2 format=3]\n'
+            '[ext_resource type="Script" path="res://good_hlod.gd" id="1"]\n'
+            '[node name="GoodHLOD" type="Node3D"]\nscript = ExtResource("1")\n',
+            encoding="utf-8",
+        )
+        good_hlod_output = root / "good-hlod.json"
+        run("res://good_hlod.tscn", good_hlod_output, warmup="2", expected=0)
+        good_hlod = json.loads(good_hlod_output.read_text(encoding="utf-8"))
+        good_codes = {row["code"] for row in good_hlod["capability_diagnostics"]}
+        assert "hlod_cold_activation_gap" not in good_codes
+        assert good_hlod["categories"]["visibility_cold_gap_pairs"] == 0
+        good_profiles = {row["path"]: row for row in good_hlod["visibility_profiles"]}
+        assert good_profiles["Habitat/Near"]["cold_end_activation"] == 37.0
+        assert good_profiles["Habitat/Far"]["cold_begin_activation"] == 35.0
+        print("PASS HLOD cold-start overlap", flush=True)
+
         print(json.dumps({
             "engine": report["engine"],
             "inspector_sha256": hashlib.sha256(inspector.read_bytes()).hexdigest(),
             "runtime_report_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
         }, sort_keys=True))
-    print("8/8 native runtime inspection cases passed", flush=True)
+    print("10/10 native runtime inspection cases passed", flush=True)
 
 
 if __name__ == "__main__":
