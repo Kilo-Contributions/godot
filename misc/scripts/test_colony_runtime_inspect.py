@@ -352,12 +352,46 @@ func _ready():
         assert good_profiles["Habitat/Far"]["cold_begin_activation"] == 35.0
         print("PASS HLOD cold-start overlap", flush=True)
 
+        # Alpha/self fading can move otherwise opaque distance-LOD geometry into
+        # a transparency-heavy path. This is not universally wrong, but should
+        # be explicit evidence for volumetric/foliage-heavy scenes.
+        alpha_hlod_script = project / "alpha_hlod.gd"
+        alpha_hlod_script.write_text(
+            'extends Node3D\nfunc _ready():\n'
+            ' var reef=MeshInstance3D.new();reef.name="AlphaLOD";reef.mesh=BoxMesh.new();'
+            'reef.visibility_range_end=120.0;reef.visibility_range_end_margin=20.0;'
+            'reef.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF;add_child(reef)\n'
+            ' var cam=Camera3D.new();cam.name="Camera";add_child(cam)\n'
+            ' var occ=OccluderInstance3D.new();occ.name="Occluder";add_child(occ)\n'
+            ' var env_node=WorldEnvironment.new();env_node.environment=Environment.new();add_child(env_node)\n',
+            encoding="utf-8",
+        )
+        alpha_hlod_scene = project / "alpha_hlod.tscn"
+        alpha_hlod_scene.write_text(
+            '[gd_scene load_steps=2 format=3]\n'
+            '[ext_resource type="Script" path="res://alpha_hlod.gd" id="1"]\n'
+            '[node name="AlphaHLOD" type="Node3D"]\nscript = ExtResource("1")\n',
+            encoding="utf-8",
+        )
+        alpha_hlod_output = root / "alpha-hlod.json"
+        run("res://alpha_hlod.tscn", alpha_hlod_output, warmup="2", expected=0)
+        alpha_hlod = json.loads(alpha_hlod_output.read_text(encoding="utf-8"))
+        alpha_codes = {row["code"] for row in alpha_hlod["capability_diagnostics"]}
+        assert alpha_hlod["categories"]["visibility_range_alpha_fade"] == 1
+        assert "hlod_alpha_fade_overdraw_risk" in alpha_codes
+        alpha_diag = next(row for row in alpha_hlod["capability_diagnostics"]
+                          if row["code"] == "hlod_alpha_fade_overdraw_risk")
+        assert alpha_diag["severity"] == "info"
+        assert alpha_diag["count"] == 1
+        assert alpha_diag["ranged_geometry_total"] == 1
+        print("PASS HLOD alpha-fade overdraw diagnosis", flush=True)
+
         print(json.dumps({
             "engine": report["engine"],
             "inspector_sha256": hashlib.sha256(inspector.read_bytes()).hexdigest(),
             "runtime_report_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
         }, sort_keys=True))
-    print("10/10 native runtime inspection cases passed", flush=True)
+    print("11/11 native runtime inspection cases passed", flush=True)
 
 
 if __name__ == "__main__":
