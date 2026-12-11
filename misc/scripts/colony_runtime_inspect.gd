@@ -99,6 +99,7 @@ func _inspect() -> void:
 	var static_bodies := 0
 	var collision_objects := 0
 	var collision_shapes := 0
+	var collision_polygons := 0
 	var areas := 0
 	var animation_players := 0
 	var animation_trees := 0
@@ -107,6 +108,7 @@ func _inspect() -> void:
 	var navigation_links := 0
 	var audio_players_3d := 0
 	var world_environments := 0
+	var camera_environments := 0
 	var occluders_3d := 0
 	var decals_3d := 0
 	var reflection_probes := 0
@@ -114,6 +116,19 @@ func _inspect() -> void:
 	var lightmap_gi_nodes := 0
 	var voxel_gi_nodes := 0
 	var environment_features: Array = []
+	var capture_environment := func(environment: Environment, path: String, source: String) -> void:
+		if environment == null or environment_features.size() >= 32:
+			return
+		environment_features.append({
+			"path": path,
+			"source": source,
+			"ssao": environment.ssao_enabled,
+			"ssil": environment.ssil_enabled,
+			"ssr": environment.ssr_enabled,
+			"sdfgi": environment.sdfgi_enabled,
+			"volumetric_fog": environment.volumetric_fog_enabled,
+			"glow": environment.glow_enabled,
+		})
 	var traversal_truncated := false
 	var sample_truncated := false
 
@@ -187,6 +202,10 @@ func _inspect() -> void:
 			lights += 1
 		if node is Camera3D:
 			cameras += 1
+			var camera_environment := (node as Camera3D).environment
+			if camera_environment != null:
+				camera_environments += 1
+				capture_environment.call(camera_environment, String(instance.get_path_to(node)), "Camera3D")
 		if node is GPUParticles3D:
 			gpu_particles += 1
 		if node is CPUParticles3D:
@@ -203,6 +222,8 @@ func _inspect() -> void:
 			collision_objects += 1
 		if node is CollisionShape3D:
 			collision_shapes += 1
+		if node is CollisionPolygon3D:
+			collision_polygons += 1
 		if node is Area3D:
 			areas += 1
 		if node is AnimationPlayer:
@@ -231,24 +252,16 @@ func _inspect() -> void:
 			voxel_gi_nodes += 1
 		if node is WorldEnvironment:
 			world_environments += 1
-			var environment := (node as WorldEnvironment).environment
-			if environment != null and environment_features.size() < 32:
-				environment_features.append({
-					"path": String(instance.get_path_to(node)),
-					"ssao": environment.ssao_enabled,
-					"ssil": environment.ssil_enabled,
-					"ssr": environment.ssr_enabled,
-					"sdfgi": environment.sdfgi_enabled,
-					"volumetric_fog": environment.volumetric_fog_enabled,
-					"glow": environment.glow_enabled,
-				})
+			var world_environment := (node as WorldEnvironment).environment
+			if world_environment != null:
+				capture_environment.call(world_environment, String(instance.get_path_to(node)), "WorldEnvironment")
 
 		var children: Array[Node] = node.get_children(true)
 		for child in children:
 			if child is Node:
 				queue.append(child)
 
-	var configured_occlusion := bool(ProjectSettings.get_setting("rendering/occlusion_culling/use_occlusion_culling", false))
+	var configured_occlusion := bool(ProjectSettings.get_setting_with_override("rendering/occlusion_culling/use_occlusion_culling"))
 	var rendering_method := RenderingServer.get_current_rendering_method()
 	var capability_diagnostics: Array = []
 	if configured_occlusion and occluders_3d == 0:
@@ -290,12 +303,12 @@ func _inspect() -> void:
 			"severity": "info",
 			"message": "Visibility-range census is complete but detailed profile samples exceeded the 64-row cap.",
 		})
-	if physics_bodies > 0 and collision_shapes == 0:
+	if physics_bodies > 0 and collision_shapes == 0 and collision_polygons == 0:
 		capability_diagnostics.append({
 			"code": "physics_bodies_without_collision_shapes",
 			"severity": "warning",
 			"count": physics_bodies,
-			"message": "PhysicsBody3D nodes exist but no CollisionShape3D nodes were observed in this live scene.",
+			"message": "PhysicsBody3D nodes exist but no CollisionShape3D or CollisionPolygon3D nodes were observed in this live scene.",
 		})
 	if cameras == 0:
 		capability_diagnostics.append({
@@ -303,11 +316,11 @@ func _inspect() -> void:
 			"severity": "info",
 			"message": "No Camera3D exists in this live scene; acceptable for subsystem scenes, but not sufficient evidence for a playable presentation root.",
 		})
-	if world_environments == 0:
+	if world_environments == 0 and camera_environments == 0:
 		capability_diagnostics.append({
-			"code": "scene_without_world_environment",
+			"code": "scene_without_environment_context",
 			"severity": "info",
-			"message": "No WorldEnvironment exists in this live scene; project defaults may be intentional, but scene-local environment craft is absent.",
+			"message": "No WorldEnvironment or Camera3D environment exists in this live scene; project defaults may be intentional, but scene-local environment context is absent.",
 		})
 	if skeletons > 0 and animation_players == 0 and animation_trees == 0:
 		capability_diagnostics.append({
@@ -412,6 +425,7 @@ func _inspect() -> void:
 			"static_bodies_3d": static_bodies,
 			"collision_objects_3d": collision_objects,
 			"collision_shapes_3d": collision_shapes,
+			"collision_polygons_3d": collision_polygons,
 			"areas_3d": areas,
 			"animation_players": animation_players,
 			"animation_trees": animation_trees,
@@ -420,6 +434,7 @@ func _inspect() -> void:
 			"navigation_links_3d": navigation_links,
 			"audio_stream_players_3d": audio_players_3d,
 			"world_environments": world_environments,
+			"camera_environments": camera_environments,
 			"occluders_3d": occluders_3d,
 			"decals_3d": decals_3d,
 			"reflection_probes": reflection_probes,
