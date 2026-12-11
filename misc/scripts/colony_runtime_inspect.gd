@@ -85,6 +85,7 @@ func _inspect() -> void:
 	var visibility_profiles_truncated := false
 	var visibility_range_with_margin := 0
 	var visibility_range_invalid := 0
+	var visibility_cold_gap_pairs: Array = []
 	var multimesh_nodes := 0
 	var multimesh_capacity := 0
 	var multimesh_visible := 0
@@ -177,13 +178,18 @@ func _inspect() -> void:
 				else:
 					visibility_range_end_only += 1
 				if visibility_profiles.size() < 64:
+					var begin_margin := geometry.visibility_range_begin_margin
+					var end_margin := geometry.visibility_range_end_margin
 					visibility_profiles.append({
 						"path": String(instance.get_path_to(node)),
+						"parent_path": String(instance.get_path_to(node.get_parent())) if node.get_parent() != null else "",
 						"type": node.get_class(),
 						"begin": range_begin,
 						"end": range_end,
-						"begin_margin": geometry.visibility_range_begin_margin,
-						"end_margin": geometry.visibility_range_end_margin,
+						"begin_margin": begin_margin,
+						"end_margin": end_margin,
+						"cold_begin_activation": range_begin + begin_margin if range_begin > 0.0 else 0.0,
+						"cold_end_activation": maxf(0.0, range_end - end_margin) if range_end > 0.0 else 0.0,
 						"fade_mode": geometry.visibility_range_fade_mode,
 						"shadow_casting": geometry.cast_shadow,
 					})
@@ -269,6 +275,31 @@ func _inspect() -> void:
 			if child is Node:
 				queue.append(child)
 
+	# Best-effort sibling HLOD cold-start analysis. Godot's unset visibility
+	# state activates begin-ranged geometry at begin+margin and end-ranged
+	# geometry at end-margin. A sibling near/far pair with end activation below
+	# begin activation has a first-sighting hole even when established-state
+	# hysteresis overlaps.
+	for near_row in visibility_profiles:
+		if float(near_row.get("end", 0.0)) <= 0.0 or float(near_row.get("begin", 0.0)) > 0.0:
+			continue
+		for far_row in visibility_profiles:
+			if far_row == near_row or String(far_row.get("parent_path", "")) != String(near_row.get("parent_path", "")):
+				continue
+			if float(far_row.get("begin", 0.0)) <= 0.0 or float(far_row.get("end", 0.0)) > 0.0:
+				continue
+			var near_activation := float(near_row.get("cold_end_activation", 0.0))
+			var far_activation := float(far_row.get("cold_begin_activation", 0.0))
+			if near_activation + 0.0001 < far_activation and visibility_cold_gap_pairs.size() < 32:
+				visibility_cold_gap_pairs.append({
+					"parent_path": near_row.get("parent_path", ""),
+					"near_path": near_row.get("path", ""),
+					"far_path": far_row.get("path", ""),
+					"near_cold_end_activation": near_activation,
+					"far_cold_begin_activation": far_activation,
+					"gap_m": far_activation - near_activation,
+				})
+
 	var configured_occlusion := bool(ProjectSettings.get_setting_with_override("rendering/occlusion_culling/use_occlusion_culling"))
 	var rendering_method := RenderingServer.get_current_rendering_method()
 	var capability_diagnostics: Array = []
@@ -290,6 +321,14 @@ func _inspect() -> void:
 			"severity": "warning",
 			"count": visibility_range_invalid,
 			"message": "One or more bounded visibility ranges begin at or beyond their end distance.",
+		})
+	if not visibility_cold_gap_pairs.is_empty():
+		capability_diagnostics.append({
+			"code": "hlod_cold_activation_gap",
+			"severity": "warning",
+			"count": visibility_cold_gap_pairs.size(),
+			"pairs": visibility_cold_gap_pairs,
+			"message": "Sibling near/far visibility tiers leave a gap between unset-state cold activation thresholds; geometry can be invisible when first encountered inside that distance band.",
 		})
 	if visibility_ranged_geometry > 1 and visibility_range_with_margin == 0:
 		capability_diagnostics.append({
@@ -421,6 +460,7 @@ func _inspect() -> void:
 			"visibility_range_bounded": visibility_range_bounded,
 			"visibility_range_with_margin": visibility_range_with_margin,
 			"visibility_range_invalid": visibility_range_invalid,
+			"visibility_cold_gap_pairs": visibility_cold_gap_pairs.size(),
 			"multimesh_nodes": multimesh_nodes,
 			"multimesh_capacity": multimesh_capacity,
 			"multimesh_visible": multimesh_visible,
