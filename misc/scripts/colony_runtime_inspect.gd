@@ -248,6 +248,48 @@ func _inspect() -> void:
 			if child is Node:
 				queue.append(child)
 
+	var configured_occlusion := bool(ProjectSettings.get_setting("rendering/occlusion_culling/use_occlusion_culling", false))
+	var capability_diagnostics: Array = []
+	if configured_occlusion and occluders_3d == 0:
+		capability_diagnostics.append({
+			"code": "occlusion_enabled_without_occluders",
+			"severity": "warning",
+			"message": "Project occlusion culling is enabled but this live scene contains no OccluderInstance3D nodes.",
+		})
+	elif not configured_occlusion and occluders_3d > 0:
+		capability_diagnostics.append({
+			"code": "occluders_present_but_occlusion_disabled",
+			"severity": "warning",
+			"message": "Live occluders exist but project occlusion culling is disabled.",
+		})
+	if visibility_range_invalid > 0:
+		capability_diagnostics.append({
+			"code": "invalid_visibility_ranges",
+			"severity": "warning",
+			"count": visibility_range_invalid,
+			"message": "One or more bounded visibility ranges begin at or beyond their end distance.",
+		})
+	if visibility_ranged_geometry > 1 and visibility_range_with_margin == 0:
+		capability_diagnostics.append({
+			"code": "hlod_ranges_without_hysteresis_margin",
+			"severity": "info",
+			"count": visibility_ranged_geometry,
+			"message": "Multiple visibility-ranged geometry instances have no begin/end margins; camera-boundary popping should be reviewed.",
+		})
+	if multimesh_nodes > 0 and multimesh_custom_aabb == 0:
+		capability_diagnostics.append({
+			"code": "multimesh_without_custom_aabb",
+			"severity": "info",
+			"count": multimesh_nodes,
+			"message": "MultiMesh instances exist without explicit custom AABBs; verify bounds remain conservative for procedural or animated instance placement.",
+		})
+	if visibility_profiles_truncated:
+		capability_diagnostics.append({
+			"code": "visibility_profile_sample_truncated",
+			"severity": "info",
+			"message": "Visibility-range census is complete but detailed profile samples exceeded the 64-row cap.",
+		})
+
 	var frames_drawn := Engine.get_frames_drawn()
 	var report := {
 		"schema": "colony.godot.runtime-inspection.v1",
@@ -263,6 +305,10 @@ func _inspect() -> void:
 		"display_server": DisplayServer.get_name(),
 		"rendering_method": RenderingServer.get_current_rendering_method(),
 		"rendering_driver": RenderingServer.get_current_rendering_driver_name(),
+		"project_capabilities": {
+			"occlusion_culling_enabled": configured_occlusion,
+		},
+		"capability_diagnostics": capability_diagnostics,
 		"scene_nodes_traversed": traversed,
 		"node_types": type_counts,
 		"script_instances": script_counts,
