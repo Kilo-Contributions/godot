@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[node name="Debrief" type="Node3D"]
+
+[node name="Camera" type="Camera3D" parent="."]
+current = true
