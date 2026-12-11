@@ -1,3 +1,4 @@
+# Exact-head Windows toolchain qualification.
 name: Colony Godot Windows toolchain preflight
 on:
   workflow_dispatch:
