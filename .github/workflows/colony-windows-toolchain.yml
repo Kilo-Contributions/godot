@@ -72,7 +72,7 @@ jobs:
       - name: Build dev editor through validated MSVC launcher
         shell: pwsh
         run: |
-          python misc/scripts/colony_windows_build.py --toolchain msvc -- target=editor dev_build=yes debug_symbols=no tests=no accesskit=no module_text_server_fb_enabled=yes -j2
+          python misc/scripts/colony_windows_build.py --toolchain msvc -- target=editor dev_build=yes debug_symbols=no tests=no accesskit=no module_text_server_fb_enabled=yes d3d12=no -j2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $editor = Get-ChildItem -Path bin -Filter 'godot.windows.editor*.exe' | Select-Object -First 1
           if (-not $editor) { throw 'compiled Windows editor not found' }
