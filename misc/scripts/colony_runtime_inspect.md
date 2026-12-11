@@ -17,3 +17,7 @@ Exit codes: 0 for nonempty untruncated evidence with unchanged scene source; 1 f
 
 ## HLOD / visibility evidence
 The live report also counts GeometryInstance3D nodes with visibility ranges, classifies begin-only/end-only/bounded ranges, reports MultiMesh population and custom AABB usage, and includes up to 64 bounded visibility-profile samples with begin/end distances, margins, fade mode and shadow policy. This proves instantiated HLOD infrastructure exists. It does **not** claim a headless renderer actually drew or culled those instances; headed camera/GPU evidence remains a separate acceptance surface.
+
+
+## Capability-gap diagnostics
+The report derives bounded advisory diagnostics from live evidence instead of treating project settings as proof. Current checks identify occlusion enabled with zero live occluders, live occluders while project occlusion is disabled, invalid bounded visibility ranges, multi-object HLOD ranges with no hysteresis margins, MultiMesh populations without explicit custom AABBs, and truncated visibility-profile samples. Diagnostics are evidence for review, not automatic promotion or rejection: a project may intentionally rely on server-created geometry, conservative default bounds, or scene-specific policies outside the inspected root.
