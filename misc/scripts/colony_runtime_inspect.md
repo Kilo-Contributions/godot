@@ -13,3 +13,7 @@ The report includes exact engine identity, display server, rendering method/driv
 Security: scene instantiation, autoloads, `_ready()`, timers, resource loading, and other project code can execute. This is **not a sandbox**. Use only colony-controlled trusted projects in isolated workers.
 
 Exit codes: 0 for nonempty untruncated evidence with unchanged scene source; 1 for missing/incomplete/truncated runtime evidence; 2 for CLI/output contract errors.
+
+
+## HLOD / visibility evidence
+The live report also counts GeometryInstance3D nodes with visibility ranges, classifies begin-only/end-only/bounded ranges, reports MultiMesh population and custom AABB usage, and includes up to 64 bounded visibility-profile samples with begin/end distances, margins, fade mode and shadow policy. This proves instantiated HLOD infrastructure exists. It does **not** claim a headless renderer actually drew or culled those instances; headed camera/GPU evidence remains a separate acceptance surface.
