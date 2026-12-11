@@ -571,12 +571,39 @@ static bool _verify_json_run(const String &p_output_path) {
 	colony_info["format_version"] = 1;
 
 	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	auto effective_setting = [project_settings](const StringName &p_name) -> Variant {
-		return project_settings->get_setting_with_override(p_name);
+
+	// get_setting_with_override() intentionally warns for unknown properties.
+	// Verification receipts query a wider optional configuration surface than
+	// every project declares, so first determine which base names have an
+	// override that is active for this process. This preserves override-only
+	// settings (including custom features) without turning absent optional
+	// settings into noisy engine warnings.
+	HashSet<StringName> active_override_bases;
+	List<PropertyInfo> project_property_list;
+	project_settings->get_property_list(&project_property_list);
+	for (const PropertyInfo &property : project_property_list) {
+		const String property_name = property.name;
+		const int dot = property_name.find_char('.');
+		if (dot < 0) {
+			continue;
+		}
+		const StringName base_name = property_name.substr(0, dot);
+		const Vector<String> feature_names = property_name.substr(dot + 1).split(".");
+		for (const String &feature_name : feature_names) {
+			if (OS::get_singleton()->has_feature(feature_name)) {
+				active_override_bases.insert(base_name);
+				break;
+			}
+		}
+	}
+	auto has_effective_setting = [project_settings, &active_override_bases](const StringName &p_name) -> bool {
+		return project_settings->has_setting(p_name) || active_override_bases.has(p_name);
 	};
-	auto effective_setting_or = [project_settings](const StringName &p_name, const Variant &p_default) -> Variant {
-		Variant resolved = project_settings->get_setting_with_override(p_name);
-		return resolved.get_type() == Variant::NIL ? p_default : resolved;
+	auto effective_setting = [project_settings, &has_effective_setting](const StringName &p_name) -> Variant {
+		return has_effective_setting(p_name) ? project_settings->get_setting_with_override(p_name) : Variant();
+	};
+	auto effective_setting_or = [project_settings, &has_effective_setting](const StringName &p_name, const Variant &p_default) -> Variant {
+		return has_effective_setting(p_name) ? project_settings->get_setting_with_override(p_name) : p_default;
 	};
 
 	Dictionary project_info;
