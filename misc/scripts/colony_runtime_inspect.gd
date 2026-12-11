@@ -85,6 +85,7 @@ func _inspect() -> void:
 	var visibility_profiles_truncated := false
 	var visibility_range_with_margin := 0
 	var visibility_range_invalid := 0
+	var visibility_range_alpha_fade := 0
 	var visibility_cold_gap_pairs: Array = []
 	var multimesh_nodes := 0
 	var multimesh_capacity := 0
@@ -169,6 +170,8 @@ func _inspect() -> void:
 				visibility_ranged_geometry += 1
 				if geometry.visibility_range_begin_margin > 0.0 or geometry.visibility_range_end_margin > 0.0:
 					visibility_range_with_margin += 1
+				if geometry.visibility_range_fade_mode != GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED:
+					visibility_range_alpha_fade += 1
 				if range_begin > 0.0 and range_end > 0.0 and range_begin >= range_end:
 					visibility_range_invalid += 1
 				if range_begin > 0.0 and range_end > 0.0:
@@ -337,6 +340,14 @@ func _inspect() -> void:
 			"count": visibility_ranged_geometry,
 			"message": "Multiple visibility-ranged geometry instances have no begin/end margins; camera-boundary popping should be reviewed.",
 		})
+	if visibility_range_alpha_fade > 0:
+		capability_diagnostics.append({
+			"code": "hlod_alpha_fade_overdraw_risk",
+			"severity": "info",
+			"count": visibility_range_alpha_fade,
+			"ranged_geometry_total": visibility_ranged_geometry,
+			"message": "Visibility-ranged GeometryInstance3D nodes use alpha/self/dependency fading; review transparent overdraw and depth behavior in volumetrics, dense foliage and particle-heavy scenes.",
+		})
 	if multimesh_nodes > 0 and multimesh_custom_aabb == 0:
 		capability_diagnostics.append({
 			"code": "multimesh_without_custom_aabb",
@@ -460,6 +471,7 @@ func _inspect() -> void:
 			"visibility_range_bounded": visibility_range_bounded,
 			"visibility_range_with_margin": visibility_range_with_margin,
 			"visibility_range_invalid": visibility_range_invalid,
+			"visibility_range_alpha_fade": visibility_range_alpha_fade,
 			"visibility_cold_gap_pairs": visibility_cold_gap_pairs.size(),
 			"multimesh_nodes": multimesh_nodes,
 			"multimesh_capacity": multimesh_capacity,
