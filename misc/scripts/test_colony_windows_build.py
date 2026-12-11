@@ -129,12 +129,31 @@ def test_mingw_prefix_compiler_selection(tmp_path):
     assert found == str(compiler)
 
 
-def test_scons_command_selects_toolchain(monkeypatch):
+def test_scons_command_selects_toolchain(monkeypatch, tmp_path):
     monkeypatch.setattr(mod.importlib.util, "find_spec", lambda name: object())
     msvc = mod.scons_command(["target=editor", "dev_build=yes"], "msvc")
-    mingw = mod.scons_command(["target=editor"], "mingw")
-    assert msvc[-5:] == ["platform=windows", "arch=x86_64", "use_mingw=no", "target=editor", "dev_build=yes"]
-    assert mingw[-4:] == ["platform=windows", "arch=x86_64", "use_mingw=yes", "target=editor"]
+    prefix = tmp_path / "mingw"
+    mingw = mod.scons_command(["target=editor"], "mingw", str(prefix))
+    assert msvc[-6:] == [
+        "platform=windows", "arch=x86_64", "use_llvm=no",
+        "use_mingw=no", "target=editor", "dev_build=yes"
+    ]
+    assert mingw[-6:] == [
+        "platform=windows", "arch=x86_64", "use_llvm=no",
+        "use_mingw=yes", "mingw_prefix=" + str(prefix.resolve()), "target=editor"
+    ]
+
+
+def test_validated_selection_outranks_profile_defaults(monkeypatch, tmp_path):
+    monkeypatch.setattr(mod.importlib.util, "find_spec", lambda name: object())
+    prefix = tmp_path / "validated-mingw"
+    cmd = mod.scons_command(["profile=custom.py", "target=editor"], "mingw", str(prefix))
+    assert "use_llvm=no" in cmd
+    assert "use_mingw=yes" in cmd
+    assert "mingw_prefix=" + str(prefix.resolve()) in cmd
+    assert cmd.index("use_llvm=no") < cmd.index("profile=custom.py")
+    assert cmd.index("use_mingw=yes") < cmd.index("profile=custom.py")
+    assert cmd.index("mingw_prefix=" + str(prefix.resolve())) < cmd.index("profile=custom.py")
 
 
 def test_receipt_is_exclusive(tmp_path):
