@@ -106,17 +106,17 @@ func _inspect() -> void:
 		if traversed >= MAX_TRAVERSED_NODES:
 			traversal_truncated = true
 			break
-		var node := queue.pop_back()
+		var node: Node = queue.pop_back()
 		traversed += 1
-		var node_class := node.get_class()
+		var node_class: StringName = node.get_class()
 		type_counts[node_class] = int(type_counts.get(node_class, 0)) + 1
 		var script_path := ""
-		var script := node.get_script()
+		var script: Variant = node.get_script()
 		if script is Resource:
 			script_path = script.resource_path
 			if not script_path.is_empty():
 				script_counts[script_path] = int(script_counts.get(script_path, 0)) + 1
-		var node_groups := node.get_groups()
+		var node_groups: Array[StringName] = node.get_groups()
 		groups_total += node_groups.size()
 		if sampled.size() < MAX_SAMPLED_NODES:
 			sampled.append({
@@ -196,7 +196,7 @@ func _inspect() -> void:
 					"glow": environment.glow_enabled,
 				})
 
-		var children := node.get_children(true)
+		var children: Array[Node] = node.get_children(true)
 		for child in children:
 			if child is Node:
 				queue.append(child)
