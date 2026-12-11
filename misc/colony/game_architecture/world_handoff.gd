@@ -54,14 +54,44 @@ func _run() -> void:
 	root.add_child(region)
 	region.add_child(imported)
 	_collect(imported)
-	if not _check(meshes.size() == 3, "three imported meshes"):
+	if not _check(meshes.size() == 6, "two collision proxies plus four visual instances imported"):
 		return
 	var names: Array[String] = []
+	var collision_meshes: Array[MeshInstance3D] = []
+	var visual_meshes: Array[MeshInstance3D] = []
 	for mesh in meshes:
-		names.append(String(mesh.name))
-		mesh.create_trimesh_collision()
-	if not _check("WalkableFloor" in names and "TraversalBarrier" in names and "ProceduralPosts" in names, "semantic mesh names retained"):
+		var mesh_name := String(mesh.name)
+		names.append(mesh_name)
+		if mesh_name == "WalkableFloor" or mesh_name == "TraversalBarrier":
+			collision_meshes.append(mesh)
+		elif mesh_name.begins_with("VisualPost_"):
+			visual_meshes.append(mesh)
+	if not _check(collision_meshes.size() == 2 and visual_meshes.size() == 4, "semantic collision and visual roles retained"):
 		return
+	var shared_visual_mesh := visual_meshes[0].mesh
+	var shared_visual_source := true
+	for mesh in visual_meshes:
+		shared_visual_source = shared_visual_source and mesh.mesh == shared_visual_mesh
+	if not _check(shared_visual_source, "visual instances share one imported mesh resource"):
+		return
+	var visual_probe_origin := visual_meshes[0].global_position
+	var visual_batch := MultiMeshInstance3D.new()
+	visual_batch.name = "VisualPostBatch"
+	var visual_multimesh := MultiMesh.new()
+	visual_multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	visual_multimesh.mesh = shared_visual_mesh
+	visual_multimesh.instance_count = visual_meshes.size()
+	var to_region := region.global_transform.affine_inverse()
+	for i in visual_meshes.size():
+		visual_multimesh.set_instance_transform(i, to_region * visual_meshes[i].global_transform)
+	visual_batch.multimesh = visual_multimesh
+	region.add_child(visual_batch)
+	for mesh in visual_meshes:
+		mesh.free()
+	if not _check(visual_batch.multimesh.instance_count == 4, "visual instances collapsed into one MultiMesh batch"):
+		return
+	for mesh in collision_meshes:
+		mesh.create_trimesh_collision()
 	region.bake_navigation_mesh(false)
 	if not _check(nav.get_polygon_count() > 0, "navigation bake produced polygons"):
 		return
@@ -76,7 +106,10 @@ func _run() -> void:
 	var space = region.get_world_3d().direct_space_state
 	var ray = PhysicsRayQueryParameters3D.create(Vector3(-4, 0.75, 0), Vector3(4, 0.75, 0))
 	var hit = space.intersect_ray(ray)
-	if not _check(not hit.is_empty() and absf(hit["position"].x) < 0.6, "direct route blocked by imported collision"):
+	if not _check(not hit.is_empty() and absf(hit["position"].x) < 0.6, "direct route blocked by imported collision proxy"):
+		return
+	var visual_ray := PhysicsRayQueryParameters3D.create(visual_probe_origin - Vector3.RIGHT * 0.3, visual_probe_origin + Vector3.RIGHT * 0.3)
+	if not _check(space.intersect_ray(visual_ray).is_empty(), "visual-only instance contributes no physics collision"):
 		return
 	var start = Vector3(-4, 0.75, 0)
 	var goal = Vector3(4, 0, 0)
@@ -132,11 +165,15 @@ func _run() -> void:
 		return
 	if not _check(FileAccess.get_sha256(source_path) == source_hash, "source GLB unchanged"):
 		return
-	var report = {"schema": "colony.world-handoff.godot.v1", "engine": Engine.get_version_info(),
+	var report = {"schema": "colony.world-handoff.godot.v2", "engine": Engine.get_version_info(),
 		"glb_sha256": source_hash, "checks": checks, "mesh_names": names,
+		"collision_proxy_names": ["WalkableFloor", "TraversalBarrier"],
+		"visual_source_nodes": 4, "visual_multimesh_batches": 1,
+		"visual_multimesh_instances": visual_multimesh.instance_count,
 		"nav_polygons": nav.get_polygon_count(), "nav_path_points": path.size(),
 		"path_detour_m": detour, "actor_detour_m": max_z, "actor_frames": frames,
-		"goal_distance_m": distance, "render_proof": false}
+		"goal_distance_m": distance, "render_proof": false,
+		"proof_scope": "collision_nav_proxy_and_visual_batching_runtime_not_gpu_performance_or_art_quality"}
 	var f = FileAccess.open(output_path, FileAccess.WRITE)
 	if f == null:
 		quit(2)
