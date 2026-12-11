@@ -28,3 +28,6 @@ The report derives bounded advisory diagnostics from live evidence instead of tr
 The runtime report includes bounded, non-promotional diagnostics for configuration/scene mismatches such as enabled occlusion without live occluders, physics bodies without collision shapes, invalid HLOD visibility ranges, dense unbatched geometry, high live light counts, missing camera/environment context, and Forward+-class Environment features observed while a fallback renderer is active.
 
 `capability_summary` counts warning/info rows and exposes `attention_required`, but always emits `promotion_authority=false`. These are structural and engine-capability signals for agents and reviewers, not aesthetic scores, gameplay acceptance, or permission to merge.
+
+
+Visibility-range diagnostics include alpha/self/dependency fade usage. This is advisory evidence only: alpha-faded HLOD is not universally invalid, but dense foliage, volumetrics and particle-heavy scenes should review overdraw/depth behavior before increasing density.
