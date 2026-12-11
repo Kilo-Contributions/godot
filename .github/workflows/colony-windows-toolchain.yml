@@ -1,0 +1,82 @@
+# Exact-head Windows toolchain qualification.
+name: Colony Godot Windows toolchain preflight
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'misc/scripts/colony_windows_build.py'
+      - 'misc/scripts/test_colony_windows_build.py'
+      - '.github/workflows/colony-windows-toolchain.yml'
+  pull_request:
+    paths:
+      - 'misc/scripts/colony_windows_build.py'
+      - 'misc/scripts/test_colony_windows_build.py'
+      - '.github/workflows/colony-windows-toolchain.yml'
+permissions:
+  contents: read
+
+jobs:
+  pure-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pure launcher regression
+        run: |
+          python3 -m pip install --disable-pip-version-check pytest
+          python3 -m pytest -q misc/scripts/test_colony_windows_build.py
+
+  msvc-discovery:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Python and Godot-pinned SCons
+        uses: ./.github/actions/godot-deps
+        with:
+          python-version: '3.x'
+          python-arch: 'x64'
+          scons-version: '4.10.1'
+      - name: Probe Visual Studio x64 toolchain
+        shell: pwsh
+        run: |
+          $receipt = Join-Path $env:RUNNER_TEMP 'godot-toolchain.json'
+          python misc/scripts/colony_windows_build.py --toolchain msvc --probe-only --receipt $receipt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $row = Get-Content -Raw $receipt | ConvertFrom-Json
+          if ($row.schema -ne 'colony.godot-windows-toolchain/v1') { throw 'wrong receipt schema' }
+          if ($row.toolchain.toolchain -ne 'msvc') { throw 'MSVC was not selected' }
+          if ($row.toolchain.discovery -ne 'vswhere+VsDevCmd+SCons.msvc_exists') { throw 'unexpected discovery route' }
+          if (-not (Test-Path $row.toolchain.compiler)) { throw 'reported compiler does not exist' }
+          if ($row.toolchain.scons_msvc_exists -ne $true) { throw 'Godot SCons MSVC predicate did not pass' }
+          if (-not $row.toolchain.scons_version) { throw 'SCons version missing from receipt' }
+          if ($row.attestation -ne $false) { throw 'probe receipt must not claim attestation' }
+          Write-Output ('GODOT_WINDOWS_MSVC_PROBE_OK ' + ($row | ConvertTo-Json -Compress))
+
+  msvc-editor-build:
+    needs: [pure-contract, msvc-discovery]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Python and Godot-pinned SCons
+        uses: ./.github/actions/godot-deps
+        with:
+          python-version: '3.x'
+          python-arch: 'x64'
+          scons-version: '4.10.1'
+      - name: Install Godot D3D12 build dependencies
+        shell: pwsh
+        run: |
+          python misc/scripts/install_d3d12_sdk_windows.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build dev editor through validated MSVC launcher
+        shell: pwsh
+        run: |
+          python misc/scripts/colony_windows_build.py --toolchain msvc -- target=editor dev_build=yes debug_symbols=no tests=no accesskit=no module_text_server_fb_enabled=yes d3d12=no -j2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $editor = Get-ChildItem -Path bin -Filter 'godot.windows.editor*.exe' | Select-Object -First 1
+          if (-not $editor) { throw 'compiled Windows editor not found' }
+          & $editor.FullName --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Output ('GODOT_WINDOWS_MSVC_BUILD_OK ' + $editor.Name)
