@@ -76,9 +76,16 @@ func _inspect() -> void:
 	var groups_total := 0
 	var traversed := 0
 	var mesh_instances := 0
+	var geometry_instances := 0
+	var visibility_ranged_geometry := 0
+	var visibility_range_begin_only := 0
+	var visibility_range_end_only := 0
+	var visibility_range_bounded := 0
+	var visibility_profiles: Array = []
 	var multimesh_nodes := 0
 	var multimesh_capacity := 0
 	var multimesh_visible := 0
+	var multimesh_custom_aabb := 0
 	var lights := 0
 	var cameras := 0
 	var gpu_particles := 0
@@ -133,6 +140,30 @@ func _inspect() -> void:
 		elif sampled.size() == MAX_SAMPLED_NODES:
 			sample_truncated = true
 
+		if node is GeometryInstance3D:
+			geometry_instances += 1
+			var geometry := node as GeometryInstance3D
+			var range_begin := geometry.visibility_range_begin
+			var range_end := geometry.visibility_range_end
+			if range_begin > 0.0 or range_end > 0.0:
+				visibility_ranged_geometry += 1
+				if range_begin > 0.0 and range_end > 0.0:
+					visibility_range_bounded += 1
+				elif range_begin > 0.0:
+					visibility_range_begin_only += 1
+				else:
+					visibility_range_end_only += 1
+				if visibility_profiles.size() < 64:
+					visibility_profiles.append({
+						"path": String(instance.get_path_to(node)),
+						"type": node.get_class(),
+						"begin": range_begin,
+						"end": range_end,
+						"begin_margin": geometry.visibility_range_begin_margin,
+						"end_margin": geometry.visibility_range_end_margin,
+						"fade_mode": geometry.visibility_range_fade_mode,
+						"shadow_casting": geometry.cast_shadow,
+					})
 		if node is MeshInstance3D:
 			mesh_instances += 1
 		if node is MultiMeshInstance3D:
@@ -141,6 +172,8 @@ func _inspect() -> void:
 			if multi != null:
 				multimesh_capacity += multi.instance_count
 				multimesh_visible += multi.instance_count if multi.visible_instance_count < 0 else mini(multi.visible_instance_count, multi.instance_count)
+				if multi.custom_aabb.has_volume():
+					multimesh_custom_aabb += 1
 		if node is Light3D:
 			lights += 1
 		if node is Camera3D:
@@ -228,9 +261,15 @@ func _inspect() -> void:
 		"sample_nodes": sampled,
 		"categories": {
 			"mesh_instances": mesh_instances,
+			"geometry_instances_3d": geometry_instances,
+			"visibility_ranged_geometry_3d": visibility_ranged_geometry,
+			"visibility_range_begin_only": visibility_range_begin_only,
+			"visibility_range_end_only": visibility_range_end_only,
+			"visibility_range_bounded": visibility_range_bounded,
 			"multimesh_nodes": multimesh_nodes,
 			"multimesh_capacity": multimesh_capacity,
 			"multimesh_visible": multimesh_visible,
+			"multimesh_custom_aabb": multimesh_custom_aabb,
 			"lights_3d": lights,
 			"cameras_3d": cameras,
 			"gpu_particles_3d": gpu_particles,
@@ -256,6 +295,7 @@ func _inspect() -> void:
 			"lightmap_gi_nodes": lightmap_gi_nodes,
 			"voxel_gi_nodes": voxel_gi_nodes,
 		},
+		"visibility_profiles": visibility_profiles,
 		"environment_features": environment_features,
 		"performance": {
 			"fps": _metric(Performance.TIME_FPS),
