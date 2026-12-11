@@ -1,0 +1,20 @@
+# Exact-head GSV source contract for the colony Godot fork.
+# Native engine compilation remains a separate GitHub Actions/native receipt.
+schema: gsv.build/v1
+project:
+  id: colony-godot
+  type: engine-source
+  repo: Kilo-Contributions/godot
+toolchains:
+  python: "3"
+commands:
+  check:
+    - name: Colony fork source identity and fleet-critical defaults
+      run: ${python} misc/scripts/colony_gsv_source_check.py
+      requires: [python]
+    - name: Colony Python contract syntax
+      run: ${python} -m py_compile misc/scripts/colony_gsv_source_check.py
+      requires: [python]
+security:
+  network_required: false
+  secrets_required: false
