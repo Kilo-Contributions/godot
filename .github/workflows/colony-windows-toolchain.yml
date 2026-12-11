@@ -2,8 +2,6 @@ name: Colony Godot Windows toolchain preflight
 on:
   workflow_dispatch:
   push:
-    branches:
-      - 'gpt56/windows-toolchain-preflight-20261210'
     paths:
       - 'misc/scripts/colony_windows_build.py'
       - 'misc/scripts/test_colony_windows_build.py'
