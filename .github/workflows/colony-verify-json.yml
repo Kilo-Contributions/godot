@@ -93,7 +93,12 @@ jobs:
           script = ExtResource("1")
           EOF
           report="$RUNNER_TEMP/verify-profile.json"
-          "$GODOT" --headless --rendering-method gl_compatibility             --path "$root" --verify-json "$report"
+          profile_log="$RUNNER_TEMP/verify-profile.log"
+          "$GODOT" --headless --rendering-method gl_compatibility             --path "$root" --verify-json "$report" 2>&1 | tee "$profile_log"
+          if grep -F "Property not found:" "$profile_log"; then
+            echo "verify-json queried an absent optional setting" >&2
+            exit 1
+          fi
           python3 - "$report" <<'PY'
           import json, sys
           row=json.load(open(sys.argv[1], encoding='utf-8'))
@@ -142,10 +147,15 @@ jobs:
           printf 'config_version=5\n[application]\nconfig/name="Empty"\n' > "$root/project.godot"
           report="$RUNNER_TEMP/verify-empty.json"
           set +e
-          "$GODOT" --headless --rendering-method gl_compatibility             --path "$root" --verify-json "$report"
-          rc=$?
+          empty_log="$RUNNER_TEMP/verify-empty.log"
+          "$GODOT" --headless --rendering-method gl_compatibility             --path "$root" --verify-json "$report" 2>&1 | tee "$empty_log"
+          rc=${PIPESTATUS[0]}
           set -e
           test "$rc" -ne 0
+          if grep -F "Property not found:" "$empty_log"; then
+            echo "empty verify-json queried an absent optional setting" >&2
+            exit 1
+          fi
           python3 - "$report" <<'PY'
           import json, sys
           row=json.load(open(sys.argv[1], encoding='utf-8'))
