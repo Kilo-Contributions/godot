@@ -82,6 +82,9 @@ func _inspect() -> void:
 	var visibility_range_end_only := 0
 	var visibility_range_bounded := 0
 	var visibility_profiles: Array = []
+	var visibility_profiles_truncated := false
+	var visibility_range_with_margin := 0
+	var visibility_range_invalid := 0
 	var multimesh_nodes := 0
 	var multimesh_capacity := 0
 	var multimesh_visible := 0
@@ -147,6 +150,10 @@ func _inspect() -> void:
 			var range_end := geometry.visibility_range_end
 			if range_begin > 0.0 or range_end > 0.0:
 				visibility_ranged_geometry += 1
+				if geometry.visibility_range_begin_margin > 0.0 or geometry.visibility_range_end_margin > 0.0:
+					visibility_range_with_margin += 1
+				if range_begin > 0.0 and range_end > 0.0 and range_begin >= range_end:
+					visibility_range_invalid += 1
 				if range_begin > 0.0 and range_end > 0.0:
 					visibility_range_bounded += 1
 				elif range_begin > 0.0:
@@ -164,6 +171,8 @@ func _inspect() -> void:
 						"fade_mode": geometry.visibility_range_fade_mode,
 						"shadow_casting": geometry.cast_shadow,
 					})
+				else:
+					visibility_profiles_truncated = true
 		if node is MeshInstance3D:
 			mesh_instances += 1
 		if node is MultiMeshInstance3D:
@@ -266,6 +275,8 @@ func _inspect() -> void:
 			"visibility_range_begin_only": visibility_range_begin_only,
 			"visibility_range_end_only": visibility_range_end_only,
 			"visibility_range_bounded": visibility_range_bounded,
+			"visibility_range_with_margin": visibility_range_with_margin,
+			"visibility_range_invalid": visibility_range_invalid,
 			"multimesh_nodes": multimesh_nodes,
 			"multimesh_capacity": multimesh_capacity,
 			"multimesh_visible": multimesh_visible,
@@ -296,6 +307,7 @@ func _inspect() -> void:
 			"voxel_gi_nodes": voxel_gi_nodes,
 		},
 		"visibility_profiles": visibility_profiles,
+		"visibility_profiles_truncated": visibility_profiles_truncated,
 		"environment_features": environment_features,
 		"performance": {
 			"fps": _metric(Performance.TIME_FPS),
