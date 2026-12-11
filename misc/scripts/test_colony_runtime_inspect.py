@@ -144,6 +144,11 @@ func _ready():
         assert report["rendering_method"] == "gl_compatibility"
         assert report["project_capabilities"]["occlusion_culling_enabled"] is True
         assert report["capability_diagnostics"] == []
+        assert report["capability_summary"]["warnings"] == 0
+        assert report["capability_summary"]["info"] == 0
+        assert report["capability_summary"]["attention_required"] is False
+        assert report["capability_summary"]["promotion_authority"] is False
+        assert report["capability_summary"]["scope"] == "bounded_structural_and_engine_capability_diagnostics_only"
         assert report["display_server"].lower() == "headless"
         assert report["frames_drawn"] == 0
         assert report["performance"]["render_metrics_meaningful"] is False
@@ -205,6 +210,12 @@ func _ready():
         assert len(large["sample_nodes"]) == 2000
         codes = {row["code"] for row in large["capability_diagnostics"]}
         assert "occlusion_enabled_without_occluders" in codes
+        assert "scene_without_camera" in codes
+        assert "scene_without_world_environment" in codes
+        assert large["capability_summary"]["warnings"] >= 1
+        assert large["capability_summary"]["info"] >= 2
+        assert large["capability_summary"]["attention_required"] is True
+        assert large["capability_summary"]["promotion_authority"] is False
         print("PASS sample cap and capability-gap diagnosis", flush=True)
 
         print(json.dumps({
