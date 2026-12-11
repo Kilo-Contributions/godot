@@ -1,5 +1,6 @@
 name: Colony Godot Windows toolchain preflight
 on:
+  workflow_dispatch:
   push:
     branches:
       - 'gpt56/windows-toolchain-preflight-20261210'
