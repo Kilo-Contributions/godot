@@ -27,7 +27,11 @@ def main():
         project.mkdir()
         (project / "project.godot").write_text(
             '[application]\nconfig/name="RuntimeFixture"\n'
-            '[rendering]\nrenderer/rendering_method="gl_compatibility"\nocclusion_culling/use_occlusion_culling=true\n',
+            '[rendering]\nrenderer/rendering_method="gl_compatibility"\n'
+            'occlusion_culling/use_occlusion_culling=false\n'
+            'occlusion_culling/use_occlusion_culling.linuxbsd=true\n'
+            'occlusion_culling/use_occlusion_culling.windows=true\n'
+            'occlusion_culling/use_occlusion_culling.macos=true\n',
             encoding="utf-8",
         )
         fixture = project / "fixture.gd"
@@ -123,6 +127,7 @@ func _ready():
         assert report["categories"]["cameras_3d"] == 1
         assert report["categories"]["gpu_particles_3d"] == 1
         assert report["categories"]["physics_bodies_3d"] == 1
+        assert report["categories"]["physics_bodies_with_collision_3d"] == 1
         assert report["categories"]["static_bodies_3d"] == 1
         assert report["categories"]["character_bodies_3d"] == 0
         assert report["categories"]["rigid_bodies_3d"] == 0
@@ -211,19 +216,78 @@ func _ready():
         codes = {row["code"] for row in large["capability_diagnostics"]}
         assert "occlusion_enabled_without_occluders" in codes
         assert "scene_without_camera" in codes
-        assert "scene_without_world_environment" in codes
+        assert "scene_without_environment_context" in codes
         assert large["capability_summary"]["warnings"] >= 1
         assert large["capability_summary"]["info"] >= 2
         assert large["capability_summary"]["attention_required"] is True
         assert large["capability_summary"]["promotion_authority"] is False
         print("PASS sample cap and capability-gap diagnosis", flush=True)
 
+        # CollisionPolygon3D contributes real shape-owner geometry and must not
+        # trigger a false "physics body without collision" warning.
+        polygon_script = project / "polygon_body.gd"
+        polygon_script.write_text(
+            'extends Node3D\nfunc _ready():\n'
+            ' var body=StaticBody3D.new();body.name="PolygonBody";add_child(body)\n'
+            ' var poly=CollisionPolygon3D.new();'
+            'poly.polygon=PackedVector2Array([Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]);'
+            'poly.depth=1.0;body.add_child(poly)\n'
+            ' var cam=Camera3D.new();cam.name="Camera";add_child(cam)\n'
+            ' var env_node=WorldEnvironment.new();env_node.environment=Environment.new();add_child(env_node)\n',
+            encoding="utf-8",
+        )
+        polygon_scene = project / "polygon_body.tscn"
+        polygon_scene.write_text(
+            '[gd_scene load_steps=2 format=3]\n'
+            '[ext_resource type="Script" path="res://polygon_body.gd" id="1"]\n'
+            '[node name="PolygonFixture" type="Node3D"]\nscript = ExtResource("1")\n',
+            encoding="utf-8",
+        )
+        polygon_output = root / "polygon-body.json"
+        run("res://polygon_body.tscn", polygon_output, warmup="2", expected=0)
+        polygon = json.loads(polygon_output.read_text(encoding="utf-8"))
+        assert polygon["categories"]["physics_bodies_3d"] == 1
+        assert polygon["categories"]["physics_bodies_with_collision_3d"] == 1
+        assert polygon["categories"]["collision_polygons_3d"] == 1
+        assert "physics_bodies_without_collision_shapes" not in {
+            row["code"] for row in polygon["capability_diagnostics"]
+        }
+        print("PASS CollisionPolygon3D shape-owner readiness", flush=True)
+
+        # Camera-local environments are valid presentation context and must be
+        # included even when no WorldEnvironment node exists.
+        camera_env_script = project / "camera_env.gd"
+        camera_env_script.write_text(
+            'extends Node3D\nfunc _ready():\n'
+            ' var cam=Camera3D.new();cam.name="CameraEnvironment";'
+            'var env=Environment.new();env.glow_enabled=true;cam.environment=env;add_child(cam)\n',
+            encoding="utf-8",
+        )
+        camera_env_scene = project / "camera_env.tscn"
+        camera_env_scene.write_text(
+            '[gd_scene load_steps=2 format=3]\n'
+            '[ext_resource type="Script" path="res://camera_env.gd" id="1"]\n'
+            '[node name="CameraEnvironmentFixture" type="Node3D"]\nscript = ExtResource("1")\n',
+            encoding="utf-8",
+        )
+        camera_env_output = root / "camera-env.json"
+        run("res://camera_env.tscn", camera_env_output, warmup="2", expected=0)
+        camera_env = json.loads(camera_env_output.read_text(encoding="utf-8"))
+        assert camera_env["categories"]["world_environments"] == 0
+        assert camera_env["categories"]["camera_environments"] == 1
+        assert len(camera_env["environment_features"]) == 1
+        assert camera_env["environment_features"][0]["source"] == "Camera3D"
+        assert "scene_without_environment_context" not in {
+            row["code"] for row in camera_env["capability_diagnostics"]
+        }
+        print("PASS Camera3D environment context", flush=True)
+
         print(json.dumps({
             "engine": report["engine"],
             "inspector_sha256": hashlib.sha256(inspector.read_bytes()).hexdigest(),
             "runtime_report_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
         }, sort_keys=True))
-    print("6/6 native runtime inspection cases passed", flush=True)
+    print("8/8 native runtime inspection cases passed", flush=True)
 
 
 if __name__ == "__main__":
