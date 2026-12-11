@@ -64,6 +64,11 @@ func _inspect() -> void:
 	for _i in range(warmup):
 		await process_frame
 
+	if not is_instance_valid(instance):
+		printerr("Scene instance disappeared during warmup")
+		quit(1)
+		return
+
 	var queue: Array[Node] = [instance]
 	var sampled: Array = []
 	var type_counts: Dictionary = {}
