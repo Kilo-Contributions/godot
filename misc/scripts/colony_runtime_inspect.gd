@@ -249,6 +249,7 @@ func _inspect() -> void:
 				queue.append(child)
 
 	var configured_occlusion := bool(ProjectSettings.get_setting("rendering/occlusion_culling/use_occlusion_culling", false))
+	var rendering_method := RenderingServer.get_current_rendering_method()
 	var capability_diagnostics: Array = []
 	if configured_occlusion and occluders_3d == 0:
 		capability_diagnostics.append({
@@ -289,6 +290,79 @@ func _inspect() -> void:
 			"severity": "info",
 			"message": "Visibility-range census is complete but detailed profile samples exceeded the 64-row cap.",
 		})
+	if physics_bodies > 0 and collision_shapes == 0:
+		capability_diagnostics.append({
+			"code": "physics_bodies_without_collision_shapes",
+			"severity": "warning",
+			"count": physics_bodies,
+			"message": "PhysicsBody3D nodes exist but no CollisionShape3D nodes were observed in this live scene.",
+		})
+	if cameras == 0:
+		capability_diagnostics.append({
+			"code": "scene_without_camera",
+			"severity": "info",
+			"message": "No Camera3D exists in this live scene; acceptable for subsystem scenes, but not sufficient evidence for a playable presentation root.",
+		})
+	if world_environments == 0:
+		capability_diagnostics.append({
+			"code": "scene_without_world_environment",
+			"severity": "info",
+			"message": "No WorldEnvironment exists in this live scene; project defaults may be intentional, but scene-local environment craft is absent.",
+		})
+	if skeletons > 0 and animation_players == 0 and animation_trees == 0:
+		capability_diagnostics.append({
+			"code": "skeletons_without_animation_runtime",
+			"severity": "info",
+			"count": skeletons,
+			"message": "Skeleton3D nodes exist without AnimationPlayer or AnimationTree nodes in this live scene.",
+		})
+	if geometry_instances >= 256 and multimesh_nodes == 0:
+		capability_diagnostics.append({
+			"code": "dense_geometry_without_multimesh",
+			"severity": "info",
+			"count": geometry_instances,
+			"message": "This scene contains at least 256 GeometryInstance3D nodes and no MultiMeshInstance3D batches; profile node/draw overhead before adding more density.",
+		})
+	if lights > 128:
+		capability_diagnostics.append({
+			"code": "high_light_count",
+			"severity": "info",
+			"count": lights,
+			"message": "More than 128 Light3D nodes are live; verify clustered-light, shadow and fill-rate budgets on target hardware.",
+		})
+	if rendering_method != "forward_plus":
+		for row in environment_features:
+			var unsupported: Array[String] = []
+			if bool(row.get("ssil", false)):
+				unsupported.append("ssil")
+			if bool(row.get("sdfgi", false)):
+				unsupported.append("sdfgi")
+			if bool(row.get("volumetric_fog", false)):
+				unsupported.append("volumetric_fog")
+			if not unsupported.is_empty():
+				capability_diagnostics.append({
+					"code": "forward_plus_environment_features_on_fallback_renderer",
+					"severity": "warning",
+					"path": row.get("path", ""),
+					"features": unsupported,
+					"rendering_method": rendering_method,
+					"message": "Environment enables Forward+-class features while the active rendering method is a fallback renderer; verify the intended fallback appearance.",
+				})
+
+	var warning_count := 0
+	var info_count := 0
+	for diagnostic in capability_diagnostics:
+		if String(diagnostic.get("severity", "")) == "warning":
+			warning_count += 1
+		elif String(diagnostic.get("severity", "")) == "info":
+			info_count += 1
+	var capability_summary := {
+		"warnings": warning_count,
+		"info": info_count,
+		"attention_required": warning_count > 0,
+		"promotion_authority": false,
+		"scope": "bounded_structural_and_engine_capability_diagnostics_only",
+	}
 
 	var frames_drawn := Engine.get_frames_drawn()
 	var report := {
@@ -303,12 +377,13 @@ func _inspect() -> void:
 		"physics_frames_elapsed": Engine.get_physics_frames() - start_physics_frame,
 		"frames_drawn": frames_drawn,
 		"display_server": DisplayServer.get_name(),
-		"rendering_method": RenderingServer.get_current_rendering_method(),
+		"rendering_method": rendering_method,
 		"rendering_driver": RenderingServer.get_current_rendering_driver_name(),
 		"project_capabilities": {
 			"occlusion_culling_enabled": configured_occlusion,
 		},
 		"capability_diagnostics": capability_diagnostics,
+		"capability_summary": capability_summary,
 		"scene_nodes_traversed": traversed,
 		"node_types": type_counts,
 		"script_instances": script_counts,
