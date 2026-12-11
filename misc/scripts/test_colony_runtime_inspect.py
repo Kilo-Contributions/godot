@@ -41,7 +41,7 @@ func _ready():
  var mesh_node=MeshInstance3D.new();var mesh=BoxMesh.new();mesh.size=Vector3(2,1,2);mesh_node.mesh=mesh;body.add_child(mesh_node)
  var area=Area3D.new();area.name="RuntimeArea";add_child(area)
  var area_shape=CollisionShape3D.new();var sphere=SphereShape3D.new();sphere.radius=1.0;area_shape.shape=sphere;area.add_child(area_shape)
- var multi_node=MultiMeshInstance3D.new();multi_node.name="RuntimeMulti";var multi=MultiMesh.new();multi.transform_format=MultiMesh.TRANSFORM_3D;multi.mesh=BoxMesh.new();multi.instance_count=5;multi.visible_instance_count=3;multi_node.multimesh=multi;add_child(multi_node)
+ var multi_node=MultiMeshInstance3D.new();multi_node.name="RuntimeMulti";var multi=MultiMesh.new();multi.transform_format=MultiMesh.TRANSFORM_3D;multi.mesh=BoxMesh.new();multi.instance_count=5;multi.visible_instance_count=3;multi.custom_aabb=AABB(Vector3(-4,-1,-4),Vector3(8,4,8));multi_node.multimesh=multi;multi_node.visibility_range_begin=40.0;multi_node.visibility_range_end=125.0;multi_node.visibility_range_begin_margin=7.0;multi_node.visibility_range_end_margin=12.0;multi_node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED;add_child(multi_node)
  var particles=GPUParticles3D.new();particles.name="RuntimeParticles";particles.amount=8;add_child(particles)
  var anim=AnimationPlayer.new();anim.name="RuntimeAnimation";add_child(anim)
  var anim_tree=AnimationTree.new();anim_tree.name="RuntimeAnimationTree";add_child(anim_tree)
@@ -96,9 +96,22 @@ func _ready():
         assert report["process_frames_elapsed"] >= 3
         assert report["scene_nodes_traversed"] >= 11
         assert report["categories"]["mesh_instances"] >= 1
+        assert report["categories"]["geometry_instances_3d"] >= 2
+        assert report["categories"]["visibility_ranged_geometry_3d"] == 1
+        assert report["categories"]["visibility_range_bounded"] == 1
+        assert report["categories"]["visibility_range_begin_only"] == 0
+        assert report["categories"]["visibility_range_end_only"] == 0
         assert report["categories"]["multimesh_nodes"] == 1
         assert report["categories"]["multimesh_capacity"] == 5
         assert report["categories"]["multimesh_visible"] == 3
+        assert report["categories"]["multimesh_custom_aabb"] == 1
+        assert len(report["visibility_profiles"]) == 1
+        vis = report["visibility_profiles"][0]
+        assert vis["path"] == "RuntimeMulti"
+        assert vis["type"] == "MultiMeshInstance3D"
+        assert vis["begin"] == 40.0 and vis["end"] == 125.0
+        assert vis["begin_margin"] == 7.0 and vis["end_margin"] == 12.0
+        assert vis["fade_mode"] == 0
         assert report["categories"]["lights_3d"] == 1
         assert report["categories"]["cameras_3d"] == 1
         assert report["categories"]["gpu_particles_3d"] == 1
