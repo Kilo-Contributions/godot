@@ -19,6 +19,7 @@ def main():
     required=[
         root/"version.py",
         root/"main"/"main.cpp",
+        root/"core"/"os"/"os.h",
         root/"SConstruct",
         root/"modules"/"jolt_physics"/"jolt_project_settings.cpp",
     ]
@@ -47,14 +48,21 @@ def main():
             fail("jolt default", f"{setting} != {value}")
 
     main_cpp=(root/"main"/"main.cpp").read_text(encoding="utf-8")
-    anchors=[
-        "initialize_physics()",
-        "get_current_rendering_method()",
-        "get_current_rendering_driver_name()",
-    ]
-    for anchor in anchors:
-        if anchor not in main_cpp:
-            fail("engine source anchor", anchor)
+    os_h=(root/"core"/"os"/"os.h").read_text(encoding="utf-8")
+    anchors={
+        "main/main.cpp":["initialize_physics()"],
+        "core/os/os.h":[
+            "get_current_rendering_method() const",
+            "get_current_rendering_driver_name() const",
+            "get_current_rendering_method_source() const",
+            "get_current_rendering_driver_name_source() const",
+        ],
+    }
+    sources={"main/main.cpp":main_cpp,"core/os/os.h":os_h}
+    for file_name,names in anchors.items():
+        for anchor in names:
+            if anchor not in sources[file_name]:
+                fail("engine source anchor", f"{file_name}: {anchor}")
 
     receipt={
         "schema":SCHEMA,
