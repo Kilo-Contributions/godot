@@ -27,7 +27,7 @@ def main():
         project.mkdir()
         (project / "project.godot").write_text(
             '[application]\nconfig/name="RuntimeFixture"\n'
-            '[rendering]\nrenderer/rendering_method="gl_compatibility"\n',
+            '[rendering]\nrenderer/rendering_method="gl_compatibility"\nocclusion_culling/use_occlusion_culling=true\n',
             encoding="utf-8",
         )
         fixture = project / "fixture.gd"
@@ -142,6 +142,8 @@ func _ready():
         assert report["environment_features"][0]["ssao"] is True
         assert report["script_instances"]["res://fixture.gd"] == 1
         assert report["rendering_method"] == "gl_compatibility"
+        assert report["project_capabilities"]["occlusion_culling_enabled"] is True
+        assert report["capability_diagnostics"] == []
         assert report["display_server"].lower() == "headless"
         assert report["frames_drawn"] == 0
         assert report["performance"]["render_metrics_meaningful"] is False
@@ -201,7 +203,9 @@ func _ready():
         assert large["sample_truncated"] is True
         assert large["traversal_truncated"] is False
         assert len(large["sample_nodes"]) == 2000
-        print("PASS sample cap without false failure", flush=True)
+        codes = {row["code"] for row in large["capability_diagnostics"]}
+        assert "occlusion_enabled_without_occluders" in codes
+        print("PASS sample cap and capability-gap diagnosis", flush=True)
 
         print(json.dumps({
             "engine": report["engine"],
