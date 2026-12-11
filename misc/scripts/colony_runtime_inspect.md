@@ -21,3 +21,10 @@ The live report also counts GeometryInstance3D nodes with visibility ranges, cla
 
 ## Capability-gap diagnostics
 The report derives bounded advisory diagnostics from live evidence instead of treating project settings as proof. Current checks identify occlusion enabled with zero live occluders, live occluders while project occlusion is disabled, invalid bounded visibility ranges, multi-object HLOD ranges with no hysteresis margins, MultiMesh populations without explicit custom AABBs, and truncated visibility-profile samples. Diagnostics are evidence for review, not automatic promotion or rejection: a project may intentionally rely on server-created geometry, conservative default bounds, or scene-specific policies outside the inspected root.
+
+
+## Capability diagnostics
+
+The runtime report includes bounded, non-promotional diagnostics for configuration/scene mismatches such as enabled occlusion without live occluders, physics bodies without collision shapes, invalid HLOD visibility ranges, dense unbatched geometry, high live light counts, missing camera/environment context, and Forward+-class Environment features observed while a fallback renderer is active.
+
+`capability_summary` counts warning/info rows and exposes `attention_required`, but always emits `promotion_authority=false`. These are structural and engine-capability signals for agents and reviewers, not aesthetic scores, gameplay acceptance, or permission to merge.
