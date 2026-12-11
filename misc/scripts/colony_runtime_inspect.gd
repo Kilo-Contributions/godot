@@ -94,6 +94,7 @@ func _inspect() -> void:
 	var gpu_particles := 0
 	var cpu_particles := 0
 	var physics_bodies := 0
+	var physics_bodies_with_collision := 0
 	var character_bodies := 0
 	var rigid_bodies := 0
 	var static_bodies := 0
@@ -212,6 +213,13 @@ func _inspect() -> void:
 			cpu_particles += 1
 		if node is PhysicsBody3D:
 			physics_bodies += 1
+			var body_collision := false
+			for owner_id in (node as PhysicsBody3D).get_shape_owners():
+				if (node as PhysicsBody3D).shape_owner_get_shape_count(owner_id) > 0:
+					body_collision = true
+					break
+			if body_collision:
+				physics_bodies_with_collision += 1
 		if node is CharacterBody3D:
 			character_bodies += 1
 		if node is RigidBody3D:
@@ -303,12 +311,14 @@ func _inspect() -> void:
 			"severity": "info",
 			"message": "Visibility-range census is complete but detailed profile samples exceeded the 64-row cap.",
 		})
-	if physics_bodies > 0 and collision_shapes == 0 and collision_polygons == 0:
+	if physics_bodies_with_collision < physics_bodies:
 		capability_diagnostics.append({
 			"code": "physics_bodies_without_collision_shapes",
 			"severity": "warning",
-			"count": physics_bodies,
-			"message": "PhysicsBody3D nodes exist but no CollisionShape3D or CollisionPolygon3D nodes were observed in this live scene.",
+			"count": physics_bodies - physics_bodies_with_collision,
+			"physics_bodies_total": physics_bodies,
+			"physics_bodies_with_collision": physics_bodies_with_collision,
+			"message": "One or more PhysicsBody3D nodes have no registered collision shapes in their CollisionObject3D shape owners.",
 		})
 	if cameras == 0:
 		capability_diagnostics.append({
@@ -420,6 +430,7 @@ func _inspect() -> void:
 			"gpu_particles_3d": gpu_particles,
 			"cpu_particles_3d": cpu_particles,
 			"physics_bodies_3d": physics_bodies,
+			"physics_bodies_with_collision_3d": physics_bodies_with_collision,
 			"character_bodies_3d": character_bodies,
 			"rigid_bodies_3d": rigid_bodies,
 			"static_bodies_3d": static_bodies,
