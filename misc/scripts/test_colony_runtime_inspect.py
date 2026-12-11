@@ -143,6 +143,24 @@ func _ready():
         assert not bad_warmup.exists()
         print("PASS warmup bound", flush=True)
 
+        self_free_script = project / "self_free.gd"
+        self_free_script.write_text(
+            'extends Node\nfunc _ready():\n queue_free()\n',
+            encoding="utf-8",
+        )
+        self_free_scene = project / "self_free.tscn"
+        self_free_scene.write_text(
+            '[gd_scene load_steps=2 format=3]\n'
+            '[ext_resource type="Script" path="res://self_free.gd" id="1"]\n'
+            '[node name="SelfFree" type="Node"]\nscript = ExtResource("1")\n',
+            encoding="utf-8",
+        )
+        self_free_output = root / "self-free.json"
+        self_free_run = run("res://self_free.tscn", self_free_output, warmup="1", expected=1)
+        assert not self_free_output.exists()
+        assert "Scene instance disappeared during warmup" in (self_free_run.stdout + self_free_run.stderr)
+        print("PASS self-freeing scene fails closed", flush=True)
+
         # More than the path-sample cap remains a valid full census.
         large_script = project / "large.gd"
         large_script.write_text(
@@ -170,7 +188,7 @@ func _ready():
             "inspector_sha256": hashlib.sha256(inspector.read_bytes()).hexdigest(),
             "runtime_report_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
         }, sort_keys=True))
-    print("5/5 native runtime inspection cases passed", flush=True)
+    print("6/6 native runtime inspection cases passed", flush=True)
 
 
 if __name__ == "__main__":
