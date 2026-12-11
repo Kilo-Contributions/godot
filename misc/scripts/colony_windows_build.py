@@ -260,13 +260,19 @@ def select_toolchain(
     raise ToolchainError("; ".join(errors) or "No valid MSVC or MinGW x86_64 compiler was discovered")
 
 
-def scons_command(scons_args: list[str], toolchain: str) -> list[str]:
+def scons_command(
+    scons_args: list[str], toolchain: str, mingw_prefix: str = ""
+) -> list[str]:
     if importlib.util.find_spec("SCons") is None:
         raise ToolchainError("Python module SCons is not installed in this interpreter")
     cleaned = validate_scons_args(scons_args)
-    args = ["platform=windows", "arch=x86_64"]
+    # Command-line selections outrank custom.py/profile defaults. The build
+    # must use the compiler family and prefix that preflight actually proved.
+    args = ["platform=windows", "arch=x86_64", "use_llvm=no"]
     if toolchain == "mingw":
         args.append("use_mingw=yes")
+        if mingw_prefix:
+            args.append("mingw_prefix=" + str(Path(mingw_prefix).resolve()))
     else:
         args.append("use_mingw=no")
     args.extend(cleaned)
@@ -313,7 +319,11 @@ def main(argv=None) -> int:
         toolchain_name = details.get("toolchain")
         if not isinstance(toolchain_name, str):
             raise ToolchainError("selected toolchain receipt is missing a string toolchain name")
-        command = None if args.probe_only else scons_command(cleaned_scons_args, toolchain_name)
+        command = None if args.probe_only else scons_command(
+            cleaned_scons_args,
+            toolchain_name,
+            str(details.get("mingw_prefix") or ""),
+        )
         receipt["scons_command"] = command
         print("GODOT_WINDOWS_TOOLCHAIN " + json.dumps(receipt, sort_keys=True), flush=True)
         write_receipt(args.receipt, receipt)
