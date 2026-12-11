@@ -452,6 +452,20 @@ static bool _verify_json_slice_has_error(int p_from, int p_to) {
 	return false;
 }
 
+static String _verify_json_rendering_source_name(OS::RenderingSource p_source) {
+	switch (p_source) {
+		case OS::RENDERING_SOURCE_DEFAULT:
+			return "default";
+		case OS::RENDERING_SOURCE_PROJECT_SETTING:
+			return "project_setting";
+		case OS::RENDERING_SOURCE_COMMANDLINE:
+			return "command_line";
+		case OS::RENDERING_SOURCE_FALLBACK:
+			return "fallback";
+	}
+	return "unknown";
+}
+
 static bool _verify_json_run(const String &p_output_path) {
 	_verify_json_errors.clear();
 	_verify_json_error_handler.errfunc = _verify_json_error_handler_func;
@@ -528,7 +542,8 @@ static bool _verify_json_run(const String &p_output_path) {
 	const int scenes_total = scene_paths.size();
 	const int tests_total = scripts_total + scenes_total;
 	const int tests_passed = scripts_passed + scenes_passed;
-	const bool success = (tests_passed == tests_total);
+	// A zero-resource scan is not evidence that a project was verified.
+	const bool success = (tests_total > 0 && tests_passed == tests_total);
 
 	Dictionary summary;
 	summary["scripts_total"] = scripts_total;
@@ -555,9 +570,151 @@ static bool _verify_json_run(const String &p_output_path) {
 	colony_info["tool"] = "godot-verify-json";
 	colony_info["format_version"] = 1;
 
+	ProjectSettings *project_settings = ProjectSettings::get_singleton();
+
+	// get_setting_with_override() intentionally warns for unknown properties.
+	// Verification receipts query a wider optional configuration surface than
+	// every project declares, so first determine which base names have an
+	// override that is active for this process. This preserves override-only
+	// settings (including custom features) without turning absent optional
+	// settings into noisy engine warnings.
+	HashSet<StringName> active_override_bases;
+	List<PropertyInfo> project_property_list;
+	project_settings->get_property_list(&project_property_list);
+	for (const PropertyInfo &property : project_property_list) {
+		const String property_name = property.name;
+		const int dot = property_name.find_char('.');
+		if (dot < 0) {
+			continue;
+		}
+		const StringName base_name = property_name.substr(0, dot);
+		const Vector<String> feature_names = property_name.substr(dot + 1).split(".");
+		for (const String &feature_name : feature_names) {
+			if (OS::get_singleton()->has_feature(feature_name)) {
+				active_override_bases.insert(base_name);
+				break;
+			}
+		}
+	}
+	auto has_effective_setting = [project_settings, &active_override_bases](const StringName &p_name) -> bool {
+		return project_settings->has_setting(p_name) || active_override_bases.has(p_name);
+	};
+	auto effective_setting = [project_settings, &has_effective_setting](const StringName &p_name) -> Variant {
+		return has_effective_setting(p_name) ? project_settings->get_setting_with_override(p_name) : Variant();
+	};
+	auto effective_setting_or = [project_settings, &has_effective_setting](const StringName &p_name, const Variant &p_default) -> Variant {
+		return has_effective_setting(p_name) ? project_settings->get_setting_with_override(p_name) : p_default;
+	};
+
 	Dictionary project_info;
-	project_info["name"] = ProjectSettings::get_singleton()->get_setting("application/config/name");
+	project_info["name"] = effective_setting("application/config/name");
 	project_info["path"] = ProjectSettings::get_singleton()->get_resource_path();
+	project_info["main_scene"] = effective_setting("application/run/main_scene");
+	project_info["features"] = effective_setting("application/config/features");
+	project_info["settings_scope"] = "effective_project_defaults";
+	project_info["feature_overrides_resolved"] = true;
+	project_info["explicit_declaration_proof"] = false;
+	project_info["runtime_selection_proof"] = true;
+	project_info["runtime_device_proof"] = false;
+
+	Dictionary display_info;
+	display_info["viewport_width"] = effective_setting("display/window/size/viewport_width");
+	display_info["viewport_height"] = effective_setting("display/window/size/viewport_height");
+	display_info["window_width_override"] = effective_setting("display/window/size/window_width_override");
+	display_info["window_height_override"] = effective_setting("display/window/size/window_height_override");
+	display_info["window_mode"] = effective_setting("display/window/size/mode");
+	display_info["stretch_mode"] = effective_setting("display/window/stretch/mode");
+	display_info["stretch_aspect"] = effective_setting("display/window/stretch/aspect");
+	project_info["display"] = display_info;
+
+	Dictionary physics_info;
+	physics_info["engine_3d"] = effective_setting("physics/3d/physics_engine");
+	physics_info["ticks_per_second"] = effective_setting("physics/common/physics_ticks_per_second");
+	physics_info["interpolation"] = effective_setting_or("physics/common/physics_interpolation", false);
+	physics_info["max_steps_per_frame"] = effective_setting("physics/common/max_physics_steps_per_frame");
+	physics_info["jolt_velocity_steps"] = effective_setting("physics/jolt_physics_3d/simulation/velocity_steps");
+	physics_info["jolt_position_steps"] = effective_setting("physics/jolt_physics_3d/simulation/position_steps");
+	physics_info["run_on_separate_thread"] = effective_setting("physics/3d/run_on_separate_thread");
+	project_info["physics"] = physics_info;
+
+	Dictionary navigation_info;
+	navigation_info["baking_multiple_threads"] = effective_setting("navigation/baking/thread_model/baking_use_multiple_threads");
+	navigation_info["baking_high_priority_threads"] = effective_setting("navigation/baking/thread_model/baking_use_high_priority_threads");
+	navigation_info["pathfinding_max_threads"] = effective_setting("navigation/pathfinding/max_threads");
+	navigation_info["map_async_iterations"] = effective_setting("navigation/world/map_use_async_iterations");
+	navigation_info["region_async_iterations"] = effective_setting("navigation/world/region_use_async_iterations");
+	project_info["navigation"] = navigation_info;
+
+	Dictionary rendering_info;
+	rendering_info["effective_scope"] = "feature_resolved_for_current_process";
+	rendering_info["configured_variant_scope"] = "raw_named_project_settings";
+	rendering_info["method"] = effective_setting("rendering/renderer/rendering_method");
+	rendering_info["method_base"] = project_settings->get_setting("rendering/renderer/rendering_method");
+	rendering_info["method_mobile"] = ProjectSettings::get_singleton()->get_setting("rendering/renderer/rendering_method.mobile");
+	rendering_info["method_web"] = ProjectSettings::get_singleton()->get_setting("rendering/renderer/rendering_method.web");
+	rendering_info["driver_windows"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/driver.windows");
+	rendering_info["driver_linuxbsd"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/driver.linuxbsd");
+	rendering_info["driver_macos"] = ProjectSettings::get_singleton()->get_setting("rendering/rendering_device/driver.macos");
+	rendering_info["gl_compatibility_driver"] = effective_setting("rendering/gl_compatibility/driver");
+	rendering_info["fallback_to_vulkan"] = effective_setting("rendering/rendering_device/fallback_to_vulkan");
+	rendering_info["fallback_to_vulkan_base"] = project_settings->get_setting("rendering/rendering_device/fallback_to_vulkan");
+	rendering_info["fallback_to_d3d12"] = effective_setting("rendering/rendering_device/fallback_to_d3d12");
+	rendering_info["fallback_to_opengl3"] = effective_setting("rendering/rendering_device/fallback_to_opengl3");
+	rendering_info["pipeline_cache"] = effective_setting("rendering/rendering_device/pipeline_cache/enable");
+	rendering_info["shader_cache"] = effective_setting("rendering/shader_compiler/shader_cache/enabled");
+	rendering_info["shader_cache_zstd"] = effective_setting("rendering/shader_compiler/shader_cache/use_zstd_compression");
+	rendering_info["msaa_3d"] = effective_setting("rendering/anti_aliasing/quality/msaa_3d");
+	rendering_info["debanding"] = effective_setting("rendering/anti_aliasing/quality/use_debanding");
+	rendering_info["roughness_limiter"] = effective_setting("rendering/anti_aliasing/screen_space_roughness_limiter/enabled");
+	rendering_info["occlusion_culling"] = effective_setting_or("rendering/occlusion_culling/use_occlusion_culling", false);
+	rendering_info["scaling_mode"] = effective_setting("rendering/scaling_3d/mode");
+	rendering_info["scaling_scale"] = effective_setting("rendering/scaling_3d/scale");
+	rendering_info["taa"] = effective_setting_or("rendering/anti_aliasing/quality/use_taa", false);
+	rendering_info["anisotropic_filtering_level"] = effective_setting("rendering/textures/default_filters/anisotropic_filtering_level");
+	rendering_info["directional_shadow_size"] = effective_setting("rendering/lights_and_shadows/directional_shadow/size");
+	rendering_info["directional_shadow_size_base"] = project_settings->get_setting("rendering/lights_and_shadows/directional_shadow/size");
+	rendering_info["soft_shadow_filter_quality"] = effective_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality");
+	rendering_info["positional_soft_shadow_filter_quality"] = effective_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality");
+	rendering_info["screen_space_aa"] = effective_setting_or("rendering/anti_aliasing/quality/screen_space_aa", 0);
+	rendering_info["roughness_limiter_amount"] = effective_setting("rendering/anti_aliasing/screen_space_roughness_limiter/amount");
+	rendering_info["roughness_limiter_limit"] = effective_setting("rendering/anti_aliasing/screen_space_roughness_limiter/limit");
+	rendering_info["fsr_sharpness"] = effective_setting("rendering/scaling_3d/fsr_sharpness");
+	rendering_info["shader_cache_strip_debug_release"] = effective_setting("rendering/shader_compiler/shader_cache/strip_debug.release");
+	rendering_info["volumetric_fog_volume_size"] = effective_setting("rendering/environment/volumetric_fog/volume_size");
+	rendering_info["volumetric_fog_volume_depth"] = effective_setting("rendering/environment/volumetric_fog/volume_depth");
+
+	Dictionary runtime_rendering_info;
+	runtime_rendering_info["method"] = OS::get_singleton()->get_current_rendering_method();
+	runtime_rendering_info["method_source"] = _verify_json_rendering_source_name(OS::get_singleton()->get_current_rendering_method_source());
+	runtime_rendering_info["driver"] = OS::get_singleton()->get_current_rendering_driver_name();
+	runtime_rendering_info["driver_source"] = _verify_json_rendering_source_name(OS::get_singleton()->get_current_rendering_driver_name_source());
+	runtime_rendering_info["gles_over_gl"] = OS::get_singleton()->get_gles_over_gl();
+	runtime_rendering_info["proof_scope"] = "startup_selection_not_gpu_device_qualification";
+	rendering_info["runtime"] = runtime_rendering_info;
+	project_info["rendering"] = rendering_info;
+
+	Dictionary authoring_info;
+	authoring_info["blender_import_enabled"] = effective_setting("filesystem/import/blender/enabled");
+	project_info["authoring"] = authoring_info;
+
+	// Report project-data readiness without weakening verification semantics.
+	// A fresh worktree can legitimately lack generated import and global-script
+	// caches; consumers can distinguish that environment from a warm checkout.
+	const String project_data_path = ProjectSettings::get_singleton()->get_project_data_path();
+	const String imported_files_path = ProjectSettings::get_singleton()->get_imported_files_path();
+	const String global_class_cache_path = ProjectSettings::get_singleton()->get_global_class_list_path();
+	const bool project_data_present = DirAccess::open(project_data_path).is_valid();
+	const bool imported_files_present = DirAccess::open(imported_files_path).is_valid();
+	const bool global_class_cache_present = FileAccess::exists(global_class_cache_path);
+
+	Dictionary verification_context;
+	verification_context["project_data_present"] = project_data_present;
+	verification_context["imported_files_present"] = imported_files_present;
+	verification_context["global_script_class_cache_present"] = global_class_cache_present;
+	verification_context["project_data_path"] = project_data_path;
+	verification_context["imported_files_path"] = imported_files_path;
+	verification_context["global_script_class_cache_path"] = global_class_cache_path;
+	verification_context["cold_checkout"] = !project_data_present;
 
 	const int64_t unix_time = (int64_t)Time::get_singleton()->get_unix_time_from_system();
 
@@ -569,6 +726,7 @@ static bool _verify_json_run(const String &p_output_path) {
 	doc["engine"] = engine_info;
 	doc["colony"] = colony_info;
 	doc["project"] = project_info;
+	doc["verification_context"] = verification_context;
 	doc["summary"] = summary;
 	doc["tests"] = tests;
 	doc["scenes"] = scenes;
@@ -1552,6 +1710,7 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 		} else if (arg == "--rendering-method") {
 			if (N) {
 				rendering_method = N->get();
+				rendering_method_source = OS::RenderingSource::RENDERING_SOURCE_COMMANDLINE;
 				N = N->next();
 			} else {
 				OS::get_singleton()->print("Missing renderer name argument, aborting.\n");
