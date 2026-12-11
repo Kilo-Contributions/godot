@@ -2,8 +2,6 @@ name: Colony verify-json Linux contract
 on:
   workflow_dispatch:
   push:
-    branches:
-      - 'colony/4.7.1/runtime-inspection'
     paths:
       - 'main/main.cpp'
       - 'misc/scripts/colony_scene_inspect.gd'
