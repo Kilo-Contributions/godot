@@ -1,3 +1,4 @@
+# Exact-head colony observability qualification.
 name: Colony verify-json Linux contract
 on:
   workflow_dispatch:
